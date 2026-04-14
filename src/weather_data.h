@@ -26,7 +26,7 @@ struct HourlyPoint {
     float pressure_rel_avg;
 };
 
-#define MAX_HOURLY_POINTS 7
+#define MAX_HOURLY_POINTS 9
 
 struct PressureHistory {
     HourlyPoint points[MAX_HOURLY_POINTS];

@@ -144,7 +144,7 @@ static void fetchData() {
 
         if (getEpochTime() - lastHourlyFetch > HOURLY_FETCH_INTERVAL_S || lastHourlyFetch == 0) {
             String hourlyResp;
-            if (apiGetHourly(hourlyResp, 6) && parseHourlyAggregates(hourlyResp, cachedHistory)) {
+            if (apiGetHourly(hourlyResp, 8) && parseHourlyAggregates(hourlyResp, cachedHistory)) {
                 lastHourlyFetch = getEpochTime();
             }
         }
