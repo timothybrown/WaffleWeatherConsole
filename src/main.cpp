@@ -23,11 +23,14 @@ RTC_DATA_ATTR uint8_t wifiBSSID[6] = {0};
 RTC_DATA_ATTR int32_t wifiChannel = 0;
 RTC_DATA_ATTR float lastPrevPressure = -999;
 RTC_DATA_ATTR uint32_t lastDataEpoch = 0;
+RTC_DATA_ATTR bool displayBaselineSet = false;
 
 // Cached display data — used to redraw full screen on every wake
 RTC_DATA_ATTR WeatherObservation cachedObs = {};
 RTC_DATA_ATTR PressureHistory cachedHistory = {};
 RTC_DATA_ATTR bool hasData = false;
+
+static uint8_t pressedButton = 0;
 
 static bool isButtonWake() {
     return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1;
@@ -54,18 +57,20 @@ static void goToSleep() {
     esp_deep_sleep_start();
 }
 
-static void renderFullScreen(bool useFullRefresh) {
+static void renderAndRefresh(bool fullRefresh) {
     char updatedAgo[32];
     formatUpdatedAgo(lastDataEpoch, getEpochTime(), updatedAgo, sizeof(updatedAgo));
 
     PressureHistory displayHistory = cachedHistory;
     convertPressureHistory(displayHistory);
 
-    // Always fully init the controller (wakes from hibernate reliably)
-    displayInit(true);
+    // First boot or forced full: init(true) establishes both controller buffers
+    // Subsequent boots: init(false) preserves controller SRAM (using powerOff, not hibernate)
+    bool needsBaseline = !displayBaselineSet || fullRefresh;
+
+    displayInit(needsBaseline);
     display.setFullWindow();
 
-    // Draw into the full 48KB framebuffer directly — no paging needed
     display.fillScreen(GxEPD_WHITE);
     renderHeader(clockHour, clockMin, updatedAgo);
     renderAllZoneBorders();
@@ -76,24 +81,26 @@ static void renderFullScreen(bool useFullRefresh) {
         renderRain(cachedObs.rain_rate, cachedObs.rain_daily, cachedObs.rain_monthly);
     }
 
-    // Single refresh: false = full (double inversion), true = partial (fast differential)
-    display.display(!useFullRefresh);
-    display.hibernate();
+    if (needsBaseline) {
+        // display(false) with init(true): fills both controller buffers + one full refresh
+        // After this, N2OCP copies new→old, so partial diffs will be correct
+        Serial1.println("Display: full refresh (establishing baseline)");
+        display.display(false);
+        displayBaselineSet = true;
+    } else {
+        // display(true): partial differential refresh against preserved old buffer
+        Serial1.println("Display: partial refresh");
+        display.display(true);
+    }
+
+    // powerOff instead of hibernate — preserves controller SRAM for partial refresh
+    display.powerOff();
 }
 
-static void doClockWake() {
-    clockIncrement(&clockHour, &clockMin);
-    Serial1.printf("Clock wake: %02d:%02d\n", clockHour, clockMin);
-    renderFullScreen(false);
-}
-
-static void doDataWake() {
-    Serial1.println("Data wake: connecting WiFi...");
-
+static void fetchData() {
     if (!wifiConnect(wifiBSSID, &wifiChannel)) {
         apiFailCount++;
         Serial1.printf("WiFi failed (fail count: %d)\n", apiFailCount);
-        doClockWake();
         return;
     }
 
@@ -127,7 +134,6 @@ static void doDataWake() {
         cachedObs = obs;
         hasData = true;
 
-        // Store prevPressure in display units for the barometer trend arrow
         if (lastPrevPressure > -998) {
             lastPrevPressure = hpaToInhg(lastPrevPressure);
         }
@@ -137,12 +143,6 @@ static void doDataWake() {
     }
 
     wifiDisconnect();
-
-    uint8_t btn = getPressedButton();
-    bool useFullRefresh = (btn == PIN_BTN_RIGHT) || (dataWakeCounter % FULL_REFRESH_EVERY_N == 0);
-    Serial1.printf("%s refresh\n", useFullRefresh ? "Full" : "Partial");
-    renderFullScreen(useFullRefresh);
-    dataWakeCounter++;
 }
 
 void setup() {
@@ -154,24 +154,33 @@ void setup() {
     pinMode(PIN_BTN_RIGHT, INPUT_PULLUP);
 
     bootCount++;
-    uint8_t btn = getPressedButton();
-    Serial1.printf("\n=== Boot #%u | wake counter %d | btn %d ===\n", bootCount, wakeCounter, btn);
+    pressedButton = getPressedButton();
+    Serial1.printf("\n=== Boot #%u | wake %d | btn %d | baseline %d ===\n",
+                   bootCount, wakeCounter, pressedButton, displayBaselineSet);
 
-    if (btn == PIN_BTN_LEFT) {
-        Serial1.println("Left button: partial refresh (no fetch)");
+    bool fullRefresh = false;
+
+    if (pressedButton == PIN_BTN_LEFT) {
+        Serial1.println("Left: partial refresh (no fetch)");
         clockIncrement(&clockHour, &clockMin);
-        renderFullScreen(false);
-    } else if (btn == PIN_BTN_MIDDLE) {
-        Serial1.println("Middle button: data fetch + partial refresh");
-        doDataWake();
-    } else if (btn == PIN_BTN_RIGHT) {
-        Serial1.println("Right button: data fetch + full refresh");
-        doDataWake();
+    } else if (pressedButton == PIN_BTN_MIDDLE) {
+        Serial1.println("Middle: data fetch + partial refresh");
+        fetchData();
+    } else if (pressedButton == PIN_BTN_RIGHT) {
+        Serial1.println("Right: data fetch + full refresh");
+        fetchData();
+        fullRefresh = true;
     } else if (isDataWake()) {
-        doDataWake();
+        Serial1.println("Timer: data wake");
+        fetchData();
+        fullRefresh = (dataWakeCounter % FULL_REFRESH_EVERY_N == 0);
+        dataWakeCounter++;
     } else {
-        doClockWake();
+        Serial1.println("Timer: clock wake");
+        clockIncrement(&clockHour, &clockMin);
     }
+
+    renderAndRefresh(fullRefresh);
 
     wakeCounter = (wakeCounter + 1) % DATA_WAKE_EVERY_N;
     goToSleep();
