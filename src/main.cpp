@@ -21,22 +21,13 @@ RTC_DATA_ATTR uint32_t lastHourlyFetch = 0;
 RTC_DATA_ATTR uint8_t apiFailCount = 0;
 RTC_DATA_ATTR uint8_t wifiBSSID[6] = {0};
 RTC_DATA_ATTR int32_t wifiChannel = 0;
-RTC_DATA_ATTR float lastPressure = -999;
+RTC_DATA_ATTR float lastPrevPressure = -999;
 RTC_DATA_ATTR uint32_t lastDataEpoch = 0;
-RTC_DATA_ATTR char lastUpdatedAgo[32] = "Updated --";
 
-// Cached data for dirty detection
-RTC_DATA_ATTR int16_t lastTempOutdoor10 = 0;
-RTC_DATA_ATTR int16_t lastTempIndoor10 = 0;
-RTC_DATA_ATTR int16_t lastWindSpeed10 = 0;
-RTC_DATA_ATTR int16_t lastWindDir = 0;
-RTC_DATA_ATTR int16_t lastPressure10 = 0;
-RTC_DATA_ATTR int16_t lastRainRate100 = 0;
-RTC_DATA_ATTR int16_t lastRainDaily100 = 0;
-RTC_DATA_ATTR char lastZambretti[64] = {0};
-
-// Cached pressure history for rendering between hourly fetches
+// Cached display data — used to redraw full screen on every wake
+RTC_DATA_ATTR WeatherObservation cachedObs = {};
 RTC_DATA_ATTR PressureHistory cachedHistory = {};
+RTC_DATA_ATTR bool hasData = false;
 
 static bool isButtonWake() {
     return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1;
@@ -55,55 +46,40 @@ static void goToSleep() {
     esp_deep_sleep_start();
 }
 
-static void doClockWake() {
-    clockIncrement(&clockHour, &clockMin);
-    Serial1.printf("Clock wake: %02d:%02d\n", clockHour, clockMin);
+static void renderFullScreen(bool useFullRefresh) {
+    char updatedAgo[32];
+    formatUpdatedAgo(lastDataEpoch, getEpochTime(), updatedAgo, sizeof(updatedAgo));
 
-    displayInit();
+    PressureHistory displayHistory = cachedHistory;
+    convertPressureHistory(displayHistory);
 
-    // Fill entire buffer with white first so un-drawn areas don't cause sparkle
+    displayInit(useFullRefresh);
     display.setFullWindow();
     display.firstPage();
     do {
         display.fillScreen(GxEPD_WHITE);
-        renderHeader(clockHour, clockMin, lastUpdatedAgo);
+        renderHeader(clockHour, clockMin, updatedAgo);
+        renderAllZoneBorders();
+        if (hasData) {
+            renderHero(cachedObs);
+            renderWindCompass(cachedObs.wind_dir, cachedObs.wind_speed, cachedObs.wind_gust);
+            renderBarometer(cachedObs.pressure_rel, displayHistory, lastPrevPressure);
+            renderRain(cachedObs.rain_rate, cachedObs.rain_daily, cachedObs.rain_monthly);
+        }
     } while (display.nextPage());
 
-    // Now do the partial refresh of just the header area
-    display.displayWindow(ZONE_HEADER_X, ZONE_HEADER_Y, ZONE_HEADER_W, ZONE_HEADER_H);
+    if (useFullRefresh) {
+        display.display(false);
+    } else {
+        display.display(true);
+    }
     display.hibernate();
 }
 
-static DirtyFlags computeDirty(const WeatherObservation& obs) {
-    DirtyFlags flags = {};
-    flags.header = true;
-
-    int16_t t10 = (int16_t)(obs.temp_outdoor * 10);
-    int16_t ti10 = (int16_t)(obs.temp_indoor * 10);
-    if (t10 != lastTempOutdoor10 || ti10 != lastTempIndoor10) flags.heroTemp = true;
-    lastTempOutdoor10 = t10;
-    lastTempIndoor10 = ti10;
-
-    if (strcmp(obs.zambretti_forecast, lastZambretti) != 0) flags.heroForecast = true;
-    strncpy(lastZambretti, obs.zambretti_forecast, sizeof(lastZambretti) - 1);
-
-    int16_t ws10 = (int16_t)(obs.wind_speed * 10);
-    int16_t wd = (int16_t)obs.wind_dir;
-    if (ws10 != lastWindSpeed10 || wd != lastWindDir) flags.wind = true;
-    lastWindSpeed10 = ws10;
-    lastWindDir = wd;
-
-    int16_t p10 = (int16_t)(obs.pressure_rel * 10);
-    if (p10 != lastPressure10) flags.barometer = true;
-    lastPressure10 = p10;
-
-    int16_t rr100 = (int16_t)(obs.rain_rate * 100);
-    int16_t rd100 = (int16_t)(obs.rain_daily * 100);
-    if (rr100 != lastRainRate100 || rd100 != lastRainDaily100) flags.rain = true;
-    lastRainRate100 = rr100;
-    lastRainDaily100 = rd100;
-
-    return flags;
+static void doClockWake() {
+    clockIncrement(&clockHour, &clockMin);
+    Serial1.printf("Clock wake: %02d:%02d\n", clockHour, clockMin);
+    renderFullScreen(false);
 }
 
 static void doDataWake() {
@@ -140,74 +116,27 @@ static void doDataWake() {
             }
         }
 
-        float prevP = lastPressure;
-        lastPressure = obs.pressure_rel;
+        lastPrevPressure = hasData ? cachedObs.pressure_rel : -999;
 
         convertObservation(obs);
+        cachedObs = obs;
+        hasData = true;
 
-        // Convert a local copy -- cachedHistory in RTC must stay metric to avoid double-conversion
-        PressureHistory displayHistory = cachedHistory;
-        convertPressureHistory(displayHistory);
-
-        bool doFullRefresh = isButtonWake() || (dataWakeCounter % FULL_REFRESH_EVERY_N == 0);
-
-        if (doFullRefresh) {
-            Serial1.println("Full refresh");
-            displayInit(true);
-            renderFullDashboard(obs, displayHistory,
-                                prevP > -998 ? hpaToInhg(prevP) : -999,
-                                clockHour, clockMin);
-        } else {
-            DirtyFlags dirty = computeDirty(obs);
-            displayInit();
-
-            if (dirty.heroTemp || dirty.heroForecast) {
-                Serial1.println("Partial: hero");
-                display.setPartialWindow(ZONE_HERO_X, ZONE_HERO_Y, ZONE_HERO_W, ZONE_HERO_H);
-                display.firstPage();
-                do { renderHero(obs); } while (display.nextPage());
-            }
-            if (dirty.wind) {
-                Serial1.println("Partial: wind");
-                display.setPartialWindow(ZONE_WIND_X, ZONE_WIND_Y, ZONE_WIND_W, ZONE_WIND_H);
-                display.firstPage();
-                do { renderWindCompass(obs.wind_dir, obs.wind_speed, obs.wind_gust); } while (display.nextPage());
-            }
-            if (dirty.barometer) {
-                Serial1.println("Partial: barometer");
-                display.setPartialWindow(ZONE_BARO_X, ZONE_BARO_Y, ZONE_BARO_W, ZONE_BARO_H);
-                display.firstPage();
-                do {
-                    renderBarometer(obs.pressure_rel, displayHistory,
-                                    prevP > -998 ? hpaToInhg(prevP) : -999);
-                } while (display.nextPage());
-            }
-            if (dirty.rain) {
-                Serial1.println("Partial: rain");
-                display.setPartialWindow(ZONE_RAIN_X, ZONE_RAIN_Y, ZONE_RAIN_W, ZONE_RAIN_H);
-                display.firstPage();
-                do { renderRain(obs.rain_rate, obs.rain_daily, obs.rain_monthly); } while (display.nextPage());
-            }
-
-            // Always update header (clock + updated ago)
-            char updatedAgo[32];
-            formatUpdatedAgo(lastDataEpoch, getEpochTime(), updatedAgo, sizeof(updatedAgo));
-            strncpy(lastUpdatedAgo, updatedAgo, sizeof(lastUpdatedAgo) - 1);
-            display.setPartialWindow(ZONE_HEADER_X, ZONE_HEADER_Y, ZONE_HEADER_W, ZONE_HEADER_H);
-            display.firstPage();
-            do { renderHeader(clockHour, clockMin, updatedAgo); } while (display.nextPage());
-
-            display.hibernate();
+        // Store prevPressure in display units for the barometer trend arrow
+        if (lastPrevPressure > -998) {
+            lastPrevPressure = hpaToInhg(lastPrevPressure);
         }
-
-        dataWakeCounter++;
     } else {
         apiFailCount++;
         Serial1.printf("API failed (fail count: %d)\n", apiFailCount);
-        doClockWake();
     }
 
     wifiDisconnect();
+
+    bool useFullRefresh = isButtonWake() || (dataWakeCounter % FULL_REFRESH_EVERY_N == 0);
+    Serial1.printf("%s refresh\n", useFullRefresh ? "Full" : "Partial");
+    renderFullScreen(useFullRefresh);
+    dataWakeCounter++;
 }
 
 void setup() {
