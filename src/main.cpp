@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <WiFi.h>
 #include <ESPmDNS.h>
 #include "config.h"
 #include "weather_data.h"
@@ -49,6 +50,11 @@ static bool isDataWake() {
 }
 
 static void goToSleep() {
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+    btStop();
+    Serial1.flush();
+
     esp_sleep_enable_timer_wakeup(CLOCK_WAKE_INTERVAL_US);
 
     uint64_t buttonMask = (1ULL << PIN_BTN_LEFT) | (1ULL << PIN_BTN_MIDDLE) | (1ULL << PIN_BTN_RIGHT);
@@ -60,7 +66,6 @@ static void goToSleep() {
 static void renderAndRefresh(bool fullRefresh) {
     uint32_t now = getEpochTime();
     char updatedAgo[32];
-    Serial1.printf("RTC time: now=%u lastData=%u\n", now, lastDataEpoch);
     formatUpdatedAgo(lastDataEpoch, now, updatedAgo, sizeof(updatedAgo));
 
     PressureHistory displayHistory = cachedHistory;
@@ -74,13 +79,26 @@ static void renderAndRefresh(bool fullRefresh) {
     display.setFullWindow();
 
     display.fillScreen(GxEPD_WHITE);
-    renderHeader(clockHour, clockMin, updatedAgo);
-    renderAllZoneBorders();
-    if (hasData) {
-        renderHero(cachedObs);
-        renderWindCompass(cachedObs.wind_dir, cachedObs.wind_speed, cachedObs.wind_gust);
-        renderBarometer(cachedObs.pressure_rel, displayHistory, lastPrevPressure);
-        renderRain(cachedObs.rain_rate, cachedObs.rain_daily, cachedObs.rain_monthly);
+
+    if (apiFailCount >= 3 && !hasData) {
+        renderPlaceholderDashboard(clockHour, clockMin,
+            apiFailCount >= 3 ? "(offline)" : "Updated --");
+    } else {
+        renderHeader(clockHour, clockMin, updatedAgo);
+        renderAllZoneBorders();
+        if (hasData) {
+            renderHero(cachedObs);
+            renderWindCompass(cachedObs.wind_dir, cachedObs.wind_speed, cachedObs.wind_gust);
+            renderBarometer(cachedObs.pressure_rel, displayHistory, lastPrevPressure);
+            renderRain(cachedObs.rain_rate, cachedObs.rain_daily, cachedObs.rain_monthly);
+
+            // Stale data overlay if last fetch was >10 minutes ago
+            bool stale = (lastDataEpoch > 0 && now > 0 &&
+                         (now - lastDataEpoch) > STALE_DATA_THRESHOLD_S);
+            if (stale) {
+                renderStaleOverlay();
+            }
+        }
     }
 
     if (needsBaseline) {
@@ -100,6 +118,7 @@ static void renderAndRefresh(bool fullRefresh) {
 }
 
 static void fetchData() {
+    WiFi.setSleep(true);
     if (!wifiConnect(wifiBSSID, &wifiChannel)) {
         apiFailCount++;
         Serial1.printf("WiFi failed (fail count: %d)\n", apiFailCount);
