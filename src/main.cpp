@@ -22,6 +22,8 @@ RTC_DATA_ATTR uint8_t apiFailCount = 0;
 RTC_DATA_ATTR uint8_t wifiBSSID[6] = {0};
 RTC_DATA_ATTR int32_t wifiChannel = 0;
 RTC_DATA_ATTR float lastPressure = -999;
+RTC_DATA_ATTR uint32_t lastDataEpoch = 0;
+RTC_DATA_ATTR char lastUpdatedAgo[32] = "Updated --";
 
 // Cached data for dirty detection
 RTC_DATA_ATTR int16_t lastTempOutdoor10 = 0;
@@ -65,7 +67,7 @@ static void doClockWake() {
     display.setPartialWindow(ZONE_HEADER_X, ZONE_HEADER_Y, ZONE_HEADER_W, ZONE_HEADER_H);
     display.firstPage();
     do {
-        renderHeader(clockHour, clockMin, "");
+        renderHeader(clockHour, clockMin, lastUpdatedAgo);
     } while (display.nextPage());
     display.hibernate();
 }
@@ -127,6 +129,7 @@ static void doDataWake() {
 
     if (apiGetLatest(response) && parseLatestObservation(response, obs)) {
         apiFailCount = 0;
+        lastDataEpoch = getEpochTime();
 
         if (getEpochTime() - lastHourlyFetch > HOURLY_FETCH_INTERVAL_S || lastHourlyFetch == 0) {
             String hourlyResp;
@@ -148,7 +151,7 @@ static void doDataWake() {
 
         if (doFullRefresh) {
             Serial1.println("Full refresh");
-            displayInit();
+            displayInit(true);
             renderFullDashboard(obs, displayHistory,
                                 prevP > -998 ? hpaToInhg(prevP) : -999,
                                 clockHour, clockMin);
@@ -186,7 +189,8 @@ static void doDataWake() {
 
             // Always update header (clock + updated ago)
             char updatedAgo[32];
-            formatUpdatedAgo(0, getEpochTime(), updatedAgo, sizeof(updatedAgo));
+            formatUpdatedAgo(lastDataEpoch, getEpochTime(), updatedAgo, sizeof(updatedAgo));
+            strncpy(lastUpdatedAgo, updatedAgo, sizeof(lastUpdatedAgo) - 1);
             display.setPartialWindow(ZONE_HEADER_X, ZONE_HEADER_Y, ZONE_HEADER_W, ZONE_HEADER_H);
             display.firstPage();
             do { renderHeader(clockHour, clockMin, updatedAgo); } while (display.nextPage());

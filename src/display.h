@@ -10,7 +10,7 @@ typedef GxEPD2_BW<GxEPD2_750_GDEY075T7, GxEPD2_750_GDEY075T7::HEIGHT> Display_t;
 
 extern Display_t display;
 
-void displayInit();
+void displayInit(bool initial = false);
 void displayFullRefresh();
 void displayPartialZone(int16_t x, int16_t y, int16_t w, int16_t h);
 
