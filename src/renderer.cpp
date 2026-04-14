@@ -204,7 +204,107 @@ void renderWindCompass(float dir, float speed, float gust) {
 }
 
 void renderBarometer(float currentPressure, const PressureHistory& history, float prevPressure) {
-    // Stub -- implemented in Task 4.4
+    int16_t zx = ZONE_BARO_X;
+    int16_t zy = ZONE_BARO_Y;
+    display.fillRect(zx, zy, ZONE_BARO_W, ZONE_BARO_H, GxEPD_WHITE);
+
+    // Zone label
+    display.setFont(&FreeMono9pt7b);
+    display.setCursor(zx + 8, zy + 16);
+    display.print("BAROMETER");
+
+    // Chart area
+    int16_t chartX = zx + 40;
+    int16_t chartY = zy + 28;
+    int16_t chartW = ZONE_BARO_W - 56;
+    int16_t chartH = 140;
+
+    if (history.count < 2) {
+        display.setFont(&FreeSans9pt7b);
+        display.setCursor(chartX + 20, chartY + chartH / 2);
+        display.print("Waiting for data...");
+    } else {
+        // Find min/max
+        float minP = history.points[0].pressure_rel_avg;
+        float maxP = minP;
+        for (uint8_t i = 1; i < history.count; i++) {
+            if (history.points[i].pressure_rel_avg < minP) minP = history.points[i].pressure_rel_avg;
+            if (history.points[i].pressure_rel_avg > maxP) maxP = history.points[i].pressure_rel_avg;
+        }
+        if (currentPressure > -998) {
+            if (currentPressure < minP) minP = currentPressure;
+            if (currentPressure > maxP) maxP = currentPressure;
+        }
+        minP -= 1.0f;
+        maxP += 1.0f;
+        float range = maxP - minP;
+        if (range < 0.1f) range = 0.1f;
+
+        // Dotted gridline at midpoint
+        int16_t midY = chartY + chartH / 2;
+        for (int16_t gx = chartX; gx < chartX + chartW; gx += 4) {
+            display.drawPixel(gx, midY, GxEPD_BLACK);
+        }
+
+        // Y-axis labels
+        display.setFont(nullptr);
+        char minBuf[10], maxBuf[10];
+        snprintf(maxBuf, sizeof(maxBuf), "%.1f", maxP);
+        snprintf(minBuf, sizeof(minBuf), "%.1f", minP);
+        display.setCursor(zx + 2, chartY);
+        display.print(maxBuf);
+        display.setCursor(zx + 2, chartY + chartH - 8);
+        display.print(minBuf);
+
+        // X-axis labels
+        display.setCursor(chartX, chartY + chartH + 4);
+        display.print("6h");
+        display.setCursor(chartX + chartW - 18, chartY + chartH + 4);
+        display.print("now");
+
+        // Plot dots and lines
+        int16_t prevX = -1, prevY = -1;
+        for (uint8_t i = 0; i < history.count; i++) {
+            float xFrac = (float)i / (float)(history.count - 1);
+            int16_t px = chartX + (int16_t)(xFrac * chartW);
+            float yFrac = (history.points[i].pressure_rel_avg - minP) / range;
+            int16_t py = chartY + chartH - (int16_t)(yFrac * chartH);
+
+            display.fillCircle(px, py, 3, GxEPD_BLACK);
+
+            if (prevX >= 0) {
+                display.drawLine(prevX, prevY, px, py, GxEPD_BLACK);
+            }
+            prevX = px;
+            prevY = py;
+        }
+
+        // Most recent dot gets concentric ring
+        if (prevX >= 0) {
+            display.drawCircle(prevX, prevY, 6, GxEPD_BLACK);
+        }
+    }
+
+    // Current value + trend arrow below chart
+    display.setFont(&FreeSansBold12pt7b);
+    char valBuf[24];
+    if (currentPressure > -998) {
+        snprintf(valBuf, sizeof(valBuf), "%.1f %s", currentPressure, pressureUnit());
+    } else {
+        snprintf(valBuf, sizeof(valBuf), "-- %s", pressureUnit());
+    }
+    display.setCursor(zx + 20, zy + ZONE_BARO_H - 30);
+    display.print(valBuf);
+
+    // Trend arrow
+    if (prevPressure > -998 && currentPressure > -998) {
+        float diff = currentPressure - prevPressure;
+        const char* arrow;
+        if (diff > 0.03f) arrow = " ^";
+        else if (diff < -0.03f) arrow = " v";
+        else arrow = " >";
+        display.print(arrow);
+    }
 }
 
 void renderRain(float rate, float daily, float monthly) {
