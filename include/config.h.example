@@ -1,0 +1,51 @@
+#ifndef CONFIG_H
+#define CONFIG_H
+
+// --- WiFi ---
+#define WIFI_SSID     "YOUR_SSID"
+#define WIFI_PASSWORD "YOUR_PASSWORD"
+#define WIFI_TIMEOUT_MS 10000
+#define WIFI_RETRIES    3
+
+// --- API ---
+#define API_BASE_URL  "http://waffleweather.local"
+#define API_FALLBACK_IP "192.168.1.XXX"
+// #define API_KEY    "your-key-here"  // Uncomment if backend requires auth
+#define API_TIMEOUT_MS 5000
+
+// --- ePaper SPI Pins ---
+#define PIN_SCK   7
+#define PIN_MOSI  9
+#define PIN_CS    10
+#define PIN_DC    11
+#define PIN_RST   12
+#define PIN_BUSY  13
+
+// --- Serial (E1001 uses Serial1 on GPIO44/43) ---
+#define SERIAL_RX_PIN 44
+#define SERIAL_TX_PIN 43
+
+// --- Buttons (active-low, internal pull-up) ---
+#define PIN_BTN_LEFT   5
+#define PIN_BTN_MIDDLE 4
+#define PIN_BTN_RIGHT  3
+
+// --- Buzzer (future use) ---
+#define PIN_BUZZER 45
+
+// --- Timing ---
+#define CLOCK_WAKE_INTERVAL_US  (60ULL * 1000000ULL)   // 60 seconds
+#define DATA_WAKE_EVERY_N       5                        // every 5th wake = 5 min
+#define FULL_REFRESH_EVERY_N    12                       // every 12th data wake = 1 hour
+#define NTP_SYNC_INTERVAL_S     86400                    // once per day
+#define HOURLY_FETCH_INTERVAL_S 3600                     // re-fetch pressure history hourly
+#define STALE_DATA_THRESHOLD_S  600                      // 10 minutes
+
+// --- Units ---
+#define DEFAULT_IMPERIAL true
+
+// --- NTP ---
+#define NTP_SERVER "pool.ntp.org"
+#define TZ_OFFSET_S (-18000) // Eastern Time (UTC-5), adjust for your timezone
+
+#endif
