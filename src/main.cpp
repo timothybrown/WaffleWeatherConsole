@@ -144,7 +144,8 @@ static void doDataWake() {
 
     wifiDisconnect();
 
-    bool useFullRefresh = isButtonWake() || (dataWakeCounter % FULL_REFRESH_EVERY_N == 0);
+    uint8_t btn = getPressedButton();
+    bool useFullRefresh = (btn == PIN_BTN_RIGHT) || (dataWakeCounter % FULL_REFRESH_EVERY_N == 0);
     Serial1.printf("%s refresh\n", useFullRefresh ? "Full" : "Partial");
     renderFullScreen(useFullRefresh);
     dataWakeCounter++;
@@ -163,12 +164,15 @@ void setup() {
     Serial1.printf("\n=== Boot #%u | wake counter %d | btn %d ===\n", bootCount, wakeCounter, btn);
 
     if (btn == PIN_BTN_LEFT) {
-        Serial1.println("Left button: partial refresh test");
+        Serial1.println("Left button: partial refresh (no fetch)");
         clockIncrement(&clockHour, &clockMin);
         renderFullScreen(false);
+    } else if (btn == PIN_BTN_MIDDLE) {
+        Serial1.println("Middle button: data fetch + partial refresh");
+        doDataWake();
     } else if (btn == PIN_BTN_RIGHT) {
-        Serial1.println("Right button: full refresh test");
-        renderFullScreen(true);
+        Serial1.println("Right button: data fetch + full refresh");
+        doDataWake();
     } else if (isDataWake()) {
         doDataWake();
     } else {
