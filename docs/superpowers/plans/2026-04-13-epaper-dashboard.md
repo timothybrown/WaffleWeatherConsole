@@ -10,6 +10,12 @@
 
 **Spec:** `docs/superpowers/specs/2026-04-13-epaper-dashboard-design.md`
 
+**Phase 0 Findings (IMPORTANT — applies to ALL tasks):**
+- The E1001 uses `Serial1` (GPIO44 RX, GPIO43 TX) for USB serial, NOT the default `Serial`. Initialize as: `Serial1.begin(115200, SERIAL_8N1, 44, 43)`. Use `Serial1` everywhere instead of `Serial` for logging.
+- SPI must use HSPI with explicit `selectSPI`: `SPIClass hspi(HSPI); hspi.begin(PIN_SCK, -1, PIN_MOSI, -1); display.epd2.selectSPI(hspi, SPISettings(2000000, MSBFIRST, SPI_MODE0));`
+- Upload port is `/dev/cu.usbserial-21230`
+- PlatformIO installed via pipx, board `seeed_xiao_esp32s3` confirmed working
+
 ---
 
 ## Phase 0: Toolchain & Hardware Verification

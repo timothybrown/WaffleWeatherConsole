@@ -34,6 +34,21 @@ ESP32-S3 firmware for a physical weather console using a Seeed Studio reTerminal
 | RST | 12 |
 | BUSY | 13 |
 
+SPI must use HSPI bus with explicit `selectSPI`:
+```cpp
+SPIClass hspi(HSPI);
+hspi.begin(PIN_SCK, -1, PIN_MOSI, -1);
+display.epd2.selectSPI(hspi, SPISettings(2000000, MSBFIRST, SPI_MODE0));
+```
+
+### Serial
+
+USB serial uses `Serial1` on GPIO44 (RX) / GPIO43 (TX), NOT the default `Serial`:
+```cpp
+Serial1.begin(115200, SERIAL_8N1, 44, 43);
+```
+Use `Serial1` for all logging throughout the firmware.
+
 ---
 
 ## Dependencies
