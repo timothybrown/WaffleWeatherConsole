@@ -6,6 +6,9 @@
 #include "time_utils.h"
 #include "api_client.h"
 #include "json_parser.h"
+#include "display.h"
+#include "renderer.h"
+#include "units.h"
 
 RTC_DATA_ATTR uint32_t bootCount = 0;
 RTC_DATA_ATTR uint8_t wifiBSSID[6] = {0};
@@ -27,37 +30,35 @@ void setup() {
     MDNS.begin("waffleweather");
     ntpSync();
 
+    uint8_t clockHour = 0, clockMin = 0;
+    clockInit(&clockHour, &clockMin);
+
+    WeatherObservation obs = {};
+    PressureHistory hist = {};
+
     String response;
     if (apiGetLatest(response)) {
-        WeatherObservation obs = {};
         if (parseLatestObservation(response, obs)) {
-            Serial1.printf("Outdoor: %.1f C\n", obs.temp_outdoor);
-            Serial1.printf("Indoor:  %.1f C\n", obs.temp_indoor);
-            Serial1.printf("Feels:   %.1f C\n", obs.feels_like);
-            Serial1.printf("Wind:    %.1f km/h dir %.0f\n", obs.wind_speed, obs.wind_dir);
-            Serial1.printf("Pressure: %.1f hPa\n", obs.pressure_rel);
-            Serial1.printf("Rain:    %.1f mm/h (today %.1f mm)\n", obs.rain_rate, obs.rain_daily);
+            Serial1.printf("Outdoor: %.1f C / %.1f F\n", obs.temp_outdoor, celsiusToFahrenheit(obs.temp_outdoor));
             Serial1.printf("Zambretti: %s\n", obs.zambretti_forecast);
-            Serial1.printf("Timestamp: %s\n", obs.timestamp);
-        } else {
-            Serial1.println("JSON parse failed for latest");
         }
-    } else {
-        Serial1.println("API request failed for latest");
     }
 
     if (apiGetHourly(response, 6)) {
-        PressureHistory hist = {};
-        if (parseHourlyAggregates(response, hist)) {
-            Serial1.printf("Hourly pressure points: %d\n", hist.count);
-            for (int i = 0; i < hist.count; i++) {
-                Serial1.printf("  %s: %.1f hPa\n",
-                              hist.points[i].bucket, hist.points[i].pressure_rel_avg);
-            }
-        }
+        parseHourlyAggregates(response, hist);
+        Serial1.printf("Hourly points: %d\n", hist.count);
     }
 
+    convertObservation(obs);
+    PressureHistory displayHistory = hist;
+    convertPressureHistory(displayHistory);
+
     wifiDisconnect();
+
+    Serial1.println("Rendering dashboard...");
+    displayInit();
+    renderFullDashboard(obs, displayHistory, 0, clockHour, clockMin);
+    Serial1.println("Dashboard rendered!");
 
     Serial1.println("Sleeping 30s...");
     esp_sleep_enable_timer_wakeup(30 * 1000000ULL);
