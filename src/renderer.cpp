@@ -208,7 +208,47 @@ void renderBarometer(float currentPressure, const PressureHistory& history, floa
 }
 
 void renderRain(float rate, float daily, float monthly) {
-    // Stub -- implemented in Task 4.5
+    int16_t zx = ZONE_RAIN_X;
+    int16_t zy = ZONE_RAIN_Y;
+    display.fillRect(zx, zy, ZONE_RAIN_W, ZONE_RAIN_H, GxEPD_WHITE);
+
+    // Active rain: thicker border
+    bool raining = rate > 0.001f && rate > -998;
+    if (raining) {
+        display.drawRect(zx + 1, zy + 1, ZONE_RAIN_W - 2, ZONE_RAIN_H - 2, GxEPD_BLACK);
+        display.drawRect(zx + 2, zy + 2, ZONE_RAIN_W - 4, ZONE_RAIN_H - 4, GxEPD_BLACK);
+    }
+
+    // Zone label
+    display.setFont(&FreeMono9pt7b);
+    display.setCursor(zx + 12, zy + 20);
+    display.print("RAIN");
+
+    // Rain rate
+    display.setFont(&FreeSansBold12pt7b);
+    char rateBuf[16];
+    if (rate > -998) snprintf(rateBuf, sizeof(rateBuf), "%.2f", rate);
+    else snprintf(rateBuf, sizeof(rateBuf), "--");
+    display.setCursor(zx + 16, zy + 60);
+    display.print(rateBuf);
+    display.setFont(&FreeSans9pt7b);
+    display.print(" ");
+    display.print(rainRateUnit());
+
+    // Today
+    display.setFont(&FreeSans9pt7b);
+    char dayBuf[24];
+    if (daily > -998) snprintf(dayBuf, sizeof(dayBuf), "Today  %.2f %s", daily, rainUnit());
+    else snprintf(dayBuf, sizeof(dayBuf), "Today  -- %s", rainUnit());
+    display.setCursor(zx + 16, zy + 110);
+    display.print(dayBuf);
+
+    // Month
+    char monBuf[24];
+    if (monthly > -998) snprintf(monBuf, sizeof(monBuf), "Month  %.1f %s", monthly, rainUnit());
+    else snprintf(monBuf, sizeof(monBuf), "Month  -- %s", rainUnit());
+    display.setCursor(zx + 16, zy + 140);
+    display.print(monBuf);
 }
 
 void renderFullDashboard(const WeatherObservation& obs, const PressureHistory& history,
