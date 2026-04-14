@@ -33,6 +33,14 @@ static bool isButtonWake() {
     return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1;
 }
 
+static uint8_t getPressedButton() {
+    if (!isButtonWake()) return 0;
+    if (digitalRead(PIN_BTN_LEFT) == LOW) return PIN_BTN_LEFT;
+    if (digitalRead(PIN_BTN_MIDDLE) == LOW) return PIN_BTN_MIDDLE;
+    if (digitalRead(PIN_BTN_RIGHT) == LOW) return PIN_BTN_RIGHT;
+    return 0;
+}
+
 static bool isDataWake() {
     return isButtonWake() || (wakeCounter == 0);
 }
@@ -142,10 +150,23 @@ static void doDataWake() {
 void setup() {
     Serial1.begin(115200, SERIAL_8N1, SERIAL_RX_PIN, SERIAL_TX_PIN);
     delay(50);
-    bootCount++;
-    Serial1.printf("\n=== Boot #%u | wake counter %d ===\n", bootCount, wakeCounter);
 
-    if (isDataWake()) {
+    pinMode(PIN_BTN_LEFT, INPUT_PULLUP);
+    pinMode(PIN_BTN_MIDDLE, INPUT_PULLUP);
+    pinMode(PIN_BTN_RIGHT, INPUT_PULLUP);
+
+    bootCount++;
+    uint8_t btn = getPressedButton();
+    Serial1.printf("\n=== Boot #%u | wake counter %d | btn %d ===\n", bootCount, wakeCounter, btn);
+
+    if (btn == PIN_BTN_LEFT) {
+        Serial1.println("Left button: partial refresh test");
+        clockIncrement(&clockHour, &clockMin);
+        renderFullScreen(false);
+    } else if (btn == PIN_BTN_RIGHT) {
+        Serial1.println("Right button: full refresh test");
+        renderFullScreen(true);
+    } else if (isDataWake()) {
         doDataWake();
     } else {
         doClockWake();
