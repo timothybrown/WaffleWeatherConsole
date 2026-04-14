@@ -22,6 +22,17 @@ static void drawCenteredText(const char* text, int16_t x, int16_t y, int16_t w) 
     display.print(text);
 }
 
+static void drawDashedRect(int16_t x, int16_t y, int16_t w, int16_t h) {
+    for (int16_t i = x; i < x + w; i += 6) {
+        display.drawFastHLine(i, y, 3, GxEPD_BLACK);
+        display.drawFastHLine(i, y + h - 1, 3, GxEPD_BLACK);
+    }
+    for (int16_t i = y; i < y + h; i += 6) {
+        display.drawFastVLine(x, i, 3, GxEPD_BLACK);
+        display.drawFastVLine(x + w - 1, i, 3, GxEPD_BLACK);
+    }
+}
+
 static void drawRightAligned(const char* text, int16_t x, int16_t y, int16_t w) {
     int16_t x1, y1;
     uint16_t tw, th;
@@ -369,4 +380,57 @@ void renderFullDashboard(const WeatherObservation& obs, const PressureHistory& h
         renderRain(obs.rain_rate, obs.rain_daily, obs.rain_monthly);
     } while (display.nextPage());
     displayFullRefresh();
+}
+
+void renderStaleOverlay() {
+    drawDashedRect(ZONE_HERO_X + 2, ZONE_HERO_Y + 2, ZONE_HERO_W - 4, ZONE_HERO_H - 4);
+    display.setFont(&FreeSans9pt7b);
+    display.setCursor(ZONE_HERO_X + ZONE_HERO_W - 80, ZONE_HERO_Y + ZONE_HERO_H - 10);
+    display.print("(stale)");
+}
+
+void renderErrorHeader(uint8_t hour, uint8_t minute, const char* errorMsg) {
+    display.fillRect(ZONE_HEADER_X, ZONE_HEADER_Y, ZONE_HEADER_W, ZONE_HEADER_H, GxEPD_WHITE);
+    display.drawFastHLine(0, ZONE_HEADER_H - 1, SCREEN_W, GxEPD_BLACK);
+
+    display.setFont(&FreeSansBold9pt7b);
+    display.setCursor(8, ZONE_HEADER_Y + 22);
+    display.print("WaffleWeather");
+
+    char timeBuf[16];
+    bool pm = hour >= 12;
+    uint8_t h12 = hour % 12;
+    if (h12 == 0) h12 = 12;
+    snprintf(timeBuf, sizeof(timeBuf), "%d:%02d %s", h12, minute, pm ? "PM" : "AM");
+    drawCenteredText(timeBuf, 0, ZONE_HEADER_Y + 22, SCREEN_W);
+
+    display.setFont(&FreeSans9pt7b);
+    drawRightAligned(errorMsg, 0, ZONE_HEADER_Y + 22, SCREEN_W);
+}
+
+void renderPlaceholderDashboard(uint8_t hour, uint8_t minute, const char* errorMsg) {
+    WeatherObservation empty = {};
+    empty.temp_outdoor = -999;
+    empty.temp_indoor = -999;
+    empty.feels_like = -999;
+    empty.dewpoint = -999;
+    empty.humidity_outdoor = -999;
+    empty.pressure_rel = -999;
+    empty.wind_speed = -999;
+    empty.wind_gust = -999;
+    empty.wind_dir = -999;
+    empty.rain_rate = -999;
+    empty.rain_daily = -999;
+    empty.rain_monthly = -999;
+    empty.zambretti_forecast[0] = '\0';
+
+    PressureHistory emptyHist = {};
+
+    display.fillScreen(GxEPD_WHITE);
+    renderErrorHeader(hour, minute, errorMsg);
+    renderAllZoneBorders();
+    renderHero(empty);
+    renderWindCompass(-999, -999, -999);
+    renderBarometer(-999, emptyHist, -999);
+    renderRain(-999, -999, -999);
 }
