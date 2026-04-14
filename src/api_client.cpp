@@ -8,10 +8,10 @@ static String resolveBaseUrl() {
     if (url.indexOf(".local") > 0) {
         IPAddress ip = MDNS.queryHost("waffleweather");
         if (ip != IPAddress(0, 0, 0, 0)) {
-            url = "http://" + ip.toString() + ":8000";
+            url = "http://" + ip.toString();
             Serial1.printf("API: mDNS resolved to %s\n", ip.toString().c_str());
         } else {
-            url = "http://" + String(API_FALLBACK_IP) + ":8000";
+            url = "http://" + String(API_FALLBACK_IP);
             Serial1.println("API: mDNS failed, using fallback IP");
         }
     }
