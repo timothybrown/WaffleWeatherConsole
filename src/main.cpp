@@ -23,6 +23,7 @@ RTC_DATA_ATTR uint8_t wifiBSSID[6] = {0};
 RTC_DATA_ATTR int32_t wifiChannel = 0;
 RTC_DATA_ATTR float lastPrevPressure = -999;
 RTC_DATA_ATTR uint32_t lastDataEpoch = 0;
+RTC_DATA_ATTR uint8_t minutesSinceData = 0;
 RTC_DATA_ATTR bool displayBaselineSet = false;
 
 // Cached display data — used to redraw full screen on every wake
@@ -59,7 +60,13 @@ static void goToSleep() {
 
 static void renderAndRefresh(bool fullRefresh) {
     char updatedAgo[32];
-    formatUpdatedAgo(lastDataEpoch, getEpochTime(), updatedAgo, sizeof(updatedAgo));
+    if (minutesSinceData == 0) {
+        snprintf(updatedAgo, sizeof(updatedAgo), "Updated <1m ago");
+    } else if (minutesSinceData < 60) {
+        snprintf(updatedAgo, sizeof(updatedAgo), "Updated %dm ago", minutesSinceData);
+    } else {
+        snprintf(updatedAgo, sizeof(updatedAgo), "Updated %dh ago", minutesSinceData / 60);
+    }
 
     PressureHistory displayHistory = cachedHistory;
     convertPressureHistory(displayHistory);
@@ -120,6 +127,7 @@ static void fetchData() {
     if (apiGetLatest(response) && parseLatestObservation(response, obs)) {
         apiFailCount = 0;
         lastDataEpoch = getEpochTime();
+        minutesSinceData = 0;
 
         if (getEpochTime() - lastHourlyFetch > HOURLY_FETCH_INTERVAL_S || lastHourlyFetch == 0) {
             String hourlyResp;
@@ -163,6 +171,7 @@ void setup() {
     if (pressedButton == PIN_BTN_LEFT) {
         Serial1.println("Left: partial refresh (no fetch)");
         clockIncrement(&clockHour, &clockMin);
+        minutesSinceData++;
     } else if (pressedButton == PIN_BTN_MIDDLE) {
         Serial1.println("Middle: data fetch + partial refresh");
         fetchData();
@@ -178,6 +187,7 @@ void setup() {
     } else {
         Serial1.println("Timer: clock wake");
         clockIncrement(&clockHour, &clockMin);
+        minutesSinceData++;
     }
 
     renderAndRefresh(fullRefresh);
