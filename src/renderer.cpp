@@ -246,10 +246,18 @@ void renderBarometer(float currentPressure, const PressureHistory& history, floa
             if (currentPressure < minP) minP = currentPressure;
             if (currentPressure > maxP) maxP = currentPressure;
         }
-        minP -= 1.0f;
-        maxP += 1.0f;
+        // Padding: ~1 hPa equivalent (0.03 inHg in imperial, 1.0 hPa in metric)
+#if DEFAULT_IMPERIAL
+        float padding = 0.03f;
+        float minRange = 0.06f;
+#else
+        float padding = 1.0f;
+        float minRange = 2.0f;
+#endif
+        minP -= padding;
+        maxP += padding;
         float range = maxP - minP;
-        if (range < 0.1f) range = 0.1f;
+        if (range < minRange) range = minRange;
 
         // Dotted gridline at midpoint
         int16_t midY = chartY + chartH / 2;
@@ -273,10 +281,10 @@ void renderBarometer(float currentPressure, const PressureHistory& history, floa
         display.setCursor(chartX + chartW - 18, chartY + chartH + 4);
         display.print("now");
 
-        // Plot dots and lines
+        // Plot dots and lines (API returns newest first, so reverse to plot oldest on left)
         int16_t prevX = -1, prevY = -1;
-        for (uint8_t i = 0; i < history.count; i++) {
-            float xFrac = (float)i / (float)(history.count - 1);
+        for (int8_t i = history.count - 1; i >= 0; i--) {
+            float xFrac = (float)(history.count - 1 - i) / (float)(history.count - 1);
             int16_t px = chartX + (int16_t)(xFrac * chartW);
             float yFrac = (history.points[i].pressure_rel_avg - minP) / range;
             int16_t py = chartY + chartH - (int16_t)(yFrac * chartH);
