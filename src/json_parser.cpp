@@ -1,0 +1,86 @@
+#include "json_parser.h"
+#include <ArduinoJson.h>
+#include <cstring>
+
+static float safeFloat(JsonVariant v, float fallback = 0.0f) {
+    return v.is<float>() ? v.as<float>() : fallback;
+}
+
+static bool parseObservation(const char* json, WeatherObservation& obs) {
+    JsonDocument doc;
+    DeserializationError err = deserializeJson(doc, json);
+    if (err) {
+        return false;
+    }
+
+    obs.temp_outdoor = safeFloat(doc["temp_outdoor"], -999);
+    obs.temp_indoor = safeFloat(doc["temp_indoor"], -999);
+    obs.feels_like = safeFloat(doc["feels_like"], -999);
+    obs.dewpoint = safeFloat(doc["dewpoint"], -999);
+    obs.humidity_outdoor = safeFloat(doc["humidity_outdoor"], -999);
+    obs.pressure_rel = safeFloat(doc["pressure_rel"], -999);
+    obs.wind_speed = safeFloat(doc["wind_speed"], -999);
+    obs.wind_gust = safeFloat(doc["wind_gust"], -999);
+    obs.wind_dir = safeFloat(doc["wind_dir"], -999);
+    obs.rain_rate = safeFloat(doc["rain_rate"], -999);
+    obs.rain_daily = safeFloat(doc["rain_daily"], -999);
+    obs.rain_monthly = safeFloat(doc["rain_monthly"], -999);
+
+    const char* zambretti = doc["zambretti_forecast"];
+    if (zambretti) {
+        strncpy(obs.zambretti_forecast, zambretti, sizeof(obs.zambretti_forecast) - 1);
+        obs.zambretti_forecast[sizeof(obs.zambretti_forecast) - 1] = '\0';
+    } else {
+        obs.zambretti_forecast[0] = '\0';
+    }
+
+    const char* ts = doc["timestamp"];
+    if (ts) {
+        strncpy(obs.timestamp, ts, sizeof(obs.timestamp) - 1);
+        obs.timestamp[sizeof(obs.timestamp) - 1] = '\0';
+    } else {
+        obs.timestamp[0] = '\0';
+    }
+
+    obs.valid = true;
+    return true;
+}
+
+static bool parseHourly(const char* json, PressureHistory& history) {
+    JsonDocument doc;
+    DeserializationError err = deserializeJson(doc, json);
+    if (err) {
+        return false;
+    }
+
+    JsonArray arr = doc.as<JsonArray>();
+    history.count = 0;
+    for (JsonObject obj : arr) {
+        if (history.count >= MAX_HOURLY_POINTS) break;
+        const char* bucket = obj["bucket"];
+        if (bucket) {
+            strncpy(history.points[history.count].bucket, bucket,
+                    sizeof(history.points[0].bucket) - 1);
+            history.points[history.count].bucket[sizeof(history.points[0].bucket) - 1] = '\0';
+        }
+        history.points[history.count].pressure_rel_avg = safeFloat(obj["pressure_rel_avg"]);
+        history.count++;
+    }
+    return true;
+}
+
+#ifdef NATIVE_TEST
+bool parseLatestObservation(const char* json, WeatherObservation& obs) {
+    return parseObservation(json, obs);
+}
+bool parseHourlyAggregates(const char* json, PressureHistory& history) {
+    return parseHourly(json, history);
+}
+#else
+bool parseLatestObservation(const String& json, WeatherObservation& obs) {
+    return parseObservation(json.c_str(), obs);
+}
+bool parseHourlyAggregates(const String& json, PressureHistory& history) {
+    return parseHourly(json.c_str(), history);
+}
+#endif
