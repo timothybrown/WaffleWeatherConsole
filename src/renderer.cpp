@@ -2,6 +2,7 @@
 #include "units.h"
 #include "time_utils.h"
 #include "layout.h"
+#include "icons.h"
 
 #include <cmath>
 
@@ -56,7 +57,71 @@ void renderAllZoneBorders() {
 }
 
 void renderHero(const WeatherObservation& obs) {
-    // Stub -- implemented in Task 4.2
+    display.fillRect(ZONE_HERO_X, ZONE_HERO_Y, ZONE_HERO_W, ZONE_HERO_H, GxEPD_WHITE);
+
+    // -- Outdoor temperature (big hero number) --
+    char tempBuf[16];
+    if (obs.temp_outdoor > -998) {
+        snprintf(tempBuf, sizeof(tempBuf), "%.1f%s", obs.temp_outdoor, tempUnit());
+    } else {
+        snprintf(tempBuf, sizeof(tempBuf), "--%s", tempUnit());
+    }
+
+    display.setFont(&FreeSansBold24pt7b);
+    display.setCursor(ZONE_HERO_X + 20, ZONE_HERO_Y + 60);
+    display.print(tempBuf);
+
+    // Inverted badge for extremes
+    bool extreme = false;
+#if DEFAULT_IMPERIAL
+    extreme = (obs.temp_outdoor > 95.0f || obs.temp_outdoor < 32.0f) && obs.temp_outdoor > -998;
+#else
+    extreme = (obs.temp_outdoor > 35.0f || obs.temp_outdoor < 0.0f) && obs.temp_outdoor > -998;
+#endif
+    if (extreme) {
+        int16_t x1, y1;
+        uint16_t tw, th;
+        display.getTextBounds(tempBuf, ZONE_HERO_X + 20, ZONE_HERO_Y + 60, &x1, &y1, &tw, &th);
+        display.fillRect(x1 - 4, y1 - 4, tw + 8, th + 8, GxEPD_BLACK);
+        display.setTextColor(GxEPD_WHITE);
+        display.setCursor(ZONE_HERO_X + 20, ZONE_HERO_Y + 60);
+        display.print(tempBuf);
+        display.setTextColor(GxEPD_BLACK);
+    }
+
+    // -- Indoor temperature (small, below outdoor) --
+    display.setFont(&FreeSans9pt7b);
+    char indoorBuf[24];
+    if (obs.temp_indoor > -998) {
+        snprintf(indoorBuf, sizeof(indoorBuf), "In: %.1f%s", obs.temp_indoor, tempUnit());
+    } else {
+        snprintf(indoorBuf, sizeof(indoorBuf), "In: --%s", tempUnit());
+    }
+    display.setCursor(ZONE_HERO_X + 24, ZONE_HERO_Y + 85);
+    display.print(indoorBuf);
+
+    // -- Secondary values (feels, dew, hum) --
+    char secBuf[64];
+    char feelStr[12], dewStr[12], humStr[12];
+    if (obs.feels_like > -998) snprintf(feelStr, sizeof(feelStr), "%.1f", obs.feels_like);
+    else snprintf(feelStr, sizeof(feelStr), "--");
+    if (obs.dewpoint > -998) snprintf(dewStr, sizeof(dewStr), "%.1f", obs.dewpoint);
+    else snprintf(dewStr, sizeof(dewStr), "--");
+    if (obs.humidity_outdoor > -998) snprintf(humStr, sizeof(humStr), "%.0f%%", obs.humidity_outdoor);
+    else snprintf(humStr, sizeof(humStr), "--%");
+
+    snprintf(secBuf, sizeof(secBuf), "Feels %s%s   Dew %s%s   Hum %s",
+             feelStr, tempUnit(), dewStr, tempUnit(), humStr);
+    display.setCursor(ZONE_HERO_X + 24, ZONE_HERO_Y + 115);
+    display.print(secBuf);
+
+    // -- Zambretti forecast icon + text (right side) --
+    WeatherIcon icon = selectIcon(obs.zambretti_forecast);
+    drawWeatherIcon(ZONE_HERO_X + 560, ZONE_HERO_Y + 20, icon);
+
+    display.setFont(&FreeSansBold12pt7b);
+    display.setCursor(ZONE_HERO_X + 560 + 70, ZONE_HERO_Y + 55);
+    display.print(obs.zambretti_forecast);
 }
 
 void renderWindCompass(float dir, float speed, float gust) {
