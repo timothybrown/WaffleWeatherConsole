@@ -61,29 +61,23 @@ static void renderFullScreen(bool useFullRefresh) {
     PressureHistory displayHistory = cachedHistory;
     convertPressureHistory(displayHistory);
 
-    displayInit(useFullRefresh);
+    // Always fully init the controller (wakes from hibernate reliably)
+    displayInit(true);
+    display.setFullWindow();
 
-    // setFullWindow = full refresh LUTs (double inversion, clears ghosting)
-    // setPartialWindow = partial refresh LUTs (fast differential, ~450ms)
-    // The paged loop (firstPage/nextPage) handles the refresh automatically — no display.display() needed
-    if (useFullRefresh) {
-        display.setFullWindow();
-    } else {
-        display.setPartialWindow(0, 0, SCREEN_W, SCREEN_H);
+    // Draw into the full 48KB framebuffer directly — no paging needed
+    display.fillScreen(GxEPD_WHITE);
+    renderHeader(clockHour, clockMin, updatedAgo);
+    renderAllZoneBorders();
+    if (hasData) {
+        renderHero(cachedObs);
+        renderWindCompass(cachedObs.wind_dir, cachedObs.wind_speed, cachedObs.wind_gust);
+        renderBarometer(cachedObs.pressure_rel, displayHistory, lastPrevPressure);
+        renderRain(cachedObs.rain_rate, cachedObs.rain_daily, cachedObs.rain_monthly);
     }
 
-    display.firstPage();
-    do {
-        display.fillScreen(GxEPD_WHITE);
-        renderHeader(clockHour, clockMin, updatedAgo);
-        renderAllZoneBorders();
-        if (hasData) {
-            renderHero(cachedObs);
-            renderWindCompass(cachedObs.wind_dir, cachedObs.wind_speed, cachedObs.wind_gust);
-            renderBarometer(cachedObs.pressure_rel, displayHistory, lastPrevPressure);
-            renderRain(cachedObs.rain_rate, cachedObs.rain_daily, cachedObs.rain_monthly);
-        }
-    } while (display.nextPage());
+    // Single refresh: false = full (double inversion), true = partial (fast differential)
+    display.display(!useFullRefresh);
     display.hibernate();
 }
 
