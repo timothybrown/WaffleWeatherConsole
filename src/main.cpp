@@ -61,14 +61,16 @@ static void doClockWake() {
 
     displayInit();
 
-    char timeBuf[16];
-    formatTime(clockHour, clockMin, timeBuf, sizeof(timeBuf));
-
-    display.setPartialWindow(ZONE_HEADER_X, ZONE_HEADER_Y, ZONE_HEADER_W, ZONE_HEADER_H);
+    // Fill entire buffer with white first so un-drawn areas don't cause sparkle
+    display.setFullWindow();
     display.firstPage();
     do {
+        display.fillScreen(GxEPD_WHITE);
         renderHeader(clockHour, clockMin, lastUpdatedAgo);
     } while (display.nextPage());
+
+    // Now do the partial refresh of just the header area
+    display.displayWindow(ZONE_HEADER_X, ZONE_HEADER_Y, ZONE_HEADER_W, ZONE_HEADER_H);
     display.hibernate();
 }
 
