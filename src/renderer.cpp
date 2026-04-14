@@ -3,6 +3,8 @@
 #include "time_utils.h"
 #include "layout.h"
 
+#include <cmath>
+
 #include <Fonts/FreeSansBold9pt7b.h>
 #include <Fonts/FreeSansBold12pt7b.h>
 #include <Fonts/FreeSansBold18pt7b.h>
@@ -58,7 +60,82 @@ void renderHero(const WeatherObservation& obs) {
 }
 
 void renderWindCompass(float dir, float speed, float gust) {
-    // Stub -- implemented in Task 4.3
+    int16_t zx = ZONE_WIND_X;
+    int16_t zy = ZONE_WIND_Y;
+    display.fillRect(zx, zy, ZONE_WIND_W, ZONE_WIND_H, GxEPD_WHITE);
+
+    int16_t cx = zx + ZONE_WIND_W / 2;
+    int16_t cy = zy + 130;
+    int16_t radius = 95;
+
+    // Outer ring (2px)
+    display.drawCircle(cx, cy, radius, GxEPD_BLACK);
+    display.drawCircle(cx, cy, radius - 1, GxEPD_BLACK);
+
+    // 16 tick marks
+    for (int i = 0; i < 16; i++) {
+        float angle = i * 22.5f * 3.14159f / 180.0f;
+        int16_t innerR = (i % 4 == 0) ? radius - 10 : radius - 6;
+        int16_t x1 = cx + (int16_t)(sinf(angle) * innerR);
+        int16_t y1 = cy - (int16_t)(cosf(angle) * innerR);
+        int16_t x2 = cx + (int16_t)(sinf(angle) * (radius - 2));
+        int16_t y2 = cy - (int16_t)(cosf(angle) * (radius - 2));
+        display.drawLine(x1, y1, x2, y2, GxEPD_BLACK);
+    }
+
+    // Cardinal labels
+    static const char* cardinals[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+    static const float cardAngles[] = {0, 45, 90, 135, 180, 225, 270, 315};
+    int16_t labelR = radius - 18;
+
+    for (int i = 0; i < 8; i++) {
+        bool isCardinal = (i % 2 == 0);
+        display.setFont(isCardinal ? &FreeSansBold9pt7b : &FreeSans9pt7b);
+
+        float angle = cardAngles[i] * 3.14159f / 180.0f;
+        int16_t lx = cx + (int16_t)(sinf(angle) * labelR);
+        int16_t ly = cy - (int16_t)(cosf(angle) * labelR);
+
+        int16_t x1, y1;
+        uint16_t tw, th;
+        display.getTextBounds(cardinals[i], 0, 0, &x1, &y1, &tw, &th);
+        display.setCursor(lx - tw / 2, ly + th / 2);
+        display.print(cardinals[i]);
+    }
+
+    // Direction dot
+    if (dir > -998) {
+        float dirRad = dir * 3.14159f / 180.0f;
+        int16_t dotR = radius - 5;
+        int16_t dx = cx + (int16_t)(sinf(dirRad) * dotR);
+        int16_t dy = cy - (int16_t)(cosf(dirRad) * dotR);
+        display.fillCircle(dx, dy, 6, GxEPD_BLACK);
+    }
+
+    // Speed in center
+    display.setFont(&FreeSansBold18pt7b);
+    char speedBuf[12];
+    if (speed > -998) snprintf(speedBuf, sizeof(speedBuf), "%.1f", speed);
+    else snprintf(speedBuf, sizeof(speedBuf), "--");
+    int16_t x1, y1;
+    uint16_t tw, th;
+    display.getTextBounds(speedBuf, 0, 0, &x1, &y1, &tw, &th);
+    display.setCursor(cx - tw / 2, cy + 6);
+    display.print(speedBuf);
+
+    display.setFont(&FreeSans9pt7b);
+    display.getTextBounds(speedUnit(), 0, 0, &x1, &y1, &tw, &th);
+    display.setCursor(cx - tw / 2, cy + 22);
+    display.print(speedUnit());
+
+    // Gust below compass
+    char gustBuf[24];
+    if (gust > -998) snprintf(gustBuf, sizeof(gustBuf), "Gust %.1f %s", gust, speedUnit());
+    else snprintf(gustBuf, sizeof(gustBuf), "Gust -- %s", speedUnit());
+    display.setFont(&FreeSans9pt7b);
+    display.getTextBounds(gustBuf, 0, 0, &x1, &y1, &tw, &th);
+    display.setCursor(cx - tw / 2, zy + ZONE_WIND_H - 16);
+    display.print(gustBuf);
 }
 
 void renderBarometer(float currentPressure, const PressureHistory& history, float prevPressure) {
