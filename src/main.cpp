@@ -62,7 +62,16 @@ static void renderFullScreen(bool useFullRefresh) {
     convertPressureHistory(displayHistory);
 
     displayInit(useFullRefresh);
-    display.setFullWindow();
+
+    // setFullWindow = full refresh LUTs (double inversion, clears ghosting)
+    // setPartialWindow = partial refresh LUTs (fast differential, ~450ms)
+    // The paged loop (firstPage/nextPage) handles the refresh automatically — no display.display() needed
+    if (useFullRefresh) {
+        display.setFullWindow();
+    } else {
+        display.setPartialWindow(0, 0, SCREEN_W, SCREEN_H);
+    }
+
     display.firstPage();
     do {
         display.fillScreen(GxEPD_WHITE);
@@ -75,12 +84,6 @@ static void renderFullScreen(bool useFullRefresh) {
             renderRain(cachedObs.rain_rate, cachedObs.rain_daily, cachedObs.rain_monthly);
         }
     } while (display.nextPage());
-
-    if (useFullRefresh) {
-        display.display(false);
-    } else {
-        display.display(true);
-    }
     display.hibernate();
 }
 
