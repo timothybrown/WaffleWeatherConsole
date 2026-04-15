@@ -3,19 +3,23 @@
 #include <HTTPClient.h>
 #include <ESPmDNS.h>
 
-static String resolveBaseUrl() {
-    String url = API_BASE_URL;
-    if (url.indexOf(".local") > 0) {
+static String cachedBaseUrl;
+
+static const String& resolveBaseUrl() {
+    if (cachedBaseUrl.length() > 0) return cachedBaseUrl;
+
+    cachedBaseUrl = API_BASE_URL;
+    if (cachedBaseUrl.indexOf(".local") > 0) {
         IPAddress ip = MDNS.queryHost("waffleweather");
         if (ip != IPAddress(0, 0, 0, 0)) {
-            url = "http://" + ip.toString();
+            cachedBaseUrl = "http://" + ip.toString();
             Serial1.printf("API: mDNS resolved to %s\n", ip.toString().c_str());
         } else {
-            url = "http://" + String(API_FALLBACK_IP);
+            cachedBaseUrl = "http://" + String(API_FALLBACK_IP);
             Serial1.println("API: mDNS failed, using fallback IP");
         }
     }
-    return url;
+    return cachedBaseUrl;
 }
 
 static bool httpGet(const String& url, String& response) {
