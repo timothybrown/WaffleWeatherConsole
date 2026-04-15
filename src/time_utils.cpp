@@ -11,13 +11,16 @@ bool ntpSync() {
 #ifndef NATIVE_TEST
     configTime(TZ_OFFSET_S, 0, NTP_SERVER);
     struct tm timeinfo;
-    if (!getLocalTime(&timeinfo, 5000)) {
-        Serial1.println("NTP: sync failed");
-        return false;
+    for (int attempt = 0; attempt < 3; attempt++) {
+        if (getLocalTime(&timeinfo, 3000)) {
+            Serial1.printf("NTP: synced to %02d:%02d:%02d\n",
+                          timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec);
+            return true;
+        }
+        Serial1.printf("NTP: attempt %d failed, retrying...\n", attempt + 1);
     }
-    Serial1.printf("NTP: synced to %02d:%02d:%02d\n",
-                  timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec);
-    return true;
+    Serial1.println("NTP: sync failed after 3 attempts");
+    return false;
 #else
     return false;
 #endif

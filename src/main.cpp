@@ -142,12 +142,16 @@ static void fetchData() {
         apiFailCount = 0;
         lastDataEpoch = getEpochTime();
 
-        if (getEpochTime() - lastHourlyFetch > HOURLY_FETCH_INTERVAL_S || lastHourlyFetch == 0 || !hasData) {
+        uint32_t now = getEpochTime();
+        bool hasValidTime = now > 1000000000;
+        if (hasValidTime && (now - lastHourlyFetch > HOURLY_FETCH_INTERVAL_S || lastHourlyFetch == 0 || !hasData)) {
             String hourlyResp;
             if (apiGetHourly(hourlyResp, 12) && parseHourlyAggregates(hourlyResp, cachedHistory)) {
                 Serial1.printf("Hourly: %d points fetched\n", cachedHistory.count);
-                lastHourlyFetch = getEpochTime();
+                lastHourlyFetch = now;
             }
+        } else if (!hasValidTime) {
+            Serial1.println("Skipping hourly fetch — no valid time yet");
         }
 
         lastPrevPressure = hasData ? cachedObs.pressure_rel : -999;
