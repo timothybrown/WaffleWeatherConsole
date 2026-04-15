@@ -183,14 +183,13 @@ void setup() {
     bool fullRefresh = false;
 
     if (pressedButton == PIN_BTN_LEFT) {
-        Serial1.println("Left: partial refresh (no fetch)");
+        Serial1.println("Left: clock tick (1min)");
         clockIncrement(&clockHour, &clockMin);
     } else if (pressedButton == PIN_BTN_MIDDLE) {
-        Serial1.println("Middle: data fetch + partial refresh");
-        lastHourlyFetch = 0;
+        Serial1.println("Middle: data fetch (5min)");
         fetchData();
     } else if (pressedButton == PIN_BTN_RIGHT) {
-        Serial1.println("Right: data fetch + full refresh");
+        Serial1.println("Right: full refresh + hourly fetch (1hr)");
         lastHourlyFetch = 0;
         fetchData();
         fullRefresh = true;
