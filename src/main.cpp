@@ -142,9 +142,10 @@ static void fetchData() {
         apiFailCount = 0;
         lastDataEpoch = getEpochTime();
 
-        if (getEpochTime() - lastHourlyFetch > HOURLY_FETCH_INTERVAL_S || lastHourlyFetch == 0) {
+        if (getEpochTime() - lastHourlyFetch > HOURLY_FETCH_INTERVAL_S || lastHourlyFetch == 0 || !hasData) {
             String hourlyResp;
             if (apiGetHourly(hourlyResp, 8) && parseHourlyAggregates(hourlyResp, cachedHistory)) {
+                Serial1.printf("Hourly: %d points fetched\n", cachedHistory.count);
                 lastHourlyFetch = getEpochTime();
             }
         }
@@ -186,9 +187,11 @@ void setup() {
         clockIncrement(&clockHour, &clockMin);
     } else if (pressedButton == PIN_BTN_MIDDLE) {
         Serial1.println("Middle: data fetch + partial refresh");
+        lastHourlyFetch = 0;
         fetchData();
     } else if (pressedButton == PIN_BTN_RIGHT) {
         Serial1.println("Right: data fetch + full refresh");
+        lastHourlyFetch = 0;
         fetchData();
         fullRefresh = true;
     } else if (isDataWake()) {
