@@ -41,7 +41,7 @@ static void drawRightAligned(const char* text, int16_t x, int16_t y, int16_t w) 
     display.print(text);
 }
 
-void renderHeader(uint8_t hour, uint8_t minute, const char* updatedAgo) {
+void renderHeader(uint8_t hour, uint8_t minute, bool hasTime, const char* updatedAgo) {
     display.fillRect(ZONE_HEADER_X, ZONE_HEADER_Y, ZONE_HEADER_W, ZONE_HEADER_H, GxEPD_WHITE);
     display.drawFastHLine(0, ZONE_HEADER_H - 1, SCREEN_W, GxEPD_BLACK);
 
@@ -51,10 +51,11 @@ void renderHeader(uint8_t hour, uint8_t minute, const char* updatedAgo) {
     display.print("WaffleWeather");
 
     char timeBuf[16];
-    bool pm = hour >= 12;
-    uint8_t h12 = hour % 12;
-    if (h12 == 0) h12 = 12;
-    snprintf(timeBuf, sizeof(timeBuf), "%d:%02d %s", h12, minute, pm ? "PM" : "AM");
+    if (hasTime) {
+        formatTime(hour, minute, timeBuf, sizeof(timeBuf));
+    } else {
+        snprintf(timeBuf, sizeof(timeBuf), "--:--");
+    }
     drawCenteredText(timeBuf, 0, ZONE_HEADER_Y + 22, SCREEN_W);
 
     display.setFont(&FreeSans9pt7b);
@@ -386,7 +387,7 @@ void renderFullDashboard(const WeatherObservation& obs, const PressureHistory& h
     display.firstPage();
     do {
         display.fillScreen(GxEPD_WHITE);
-        renderHeader(hour, minute, updatedAgo);
+        renderHeader(hour, minute, true, updatedAgo);
         renderAllZoneBorders();
         renderHero(obs);
         renderWindCompass(obs.wind_dir, obs.wind_speed, obs.wind_gust);
@@ -403,7 +404,7 @@ void renderStaleOverlay() {
     display.print("(stale)");
 }
 
-void renderErrorHeader(uint8_t hour, uint8_t minute, const char* errorMsg) {
+void renderErrorHeader(uint8_t hour, uint8_t minute, bool hasTime, const char* errorMsg) {
     display.fillRect(ZONE_HEADER_X, ZONE_HEADER_Y, ZONE_HEADER_W, ZONE_HEADER_H, GxEPD_WHITE);
     display.drawFastHLine(0, ZONE_HEADER_H - 1, SCREEN_W, GxEPD_BLACK);
 
@@ -412,17 +413,18 @@ void renderErrorHeader(uint8_t hour, uint8_t minute, const char* errorMsg) {
     display.print("WaffleWeather");
 
     char timeBuf[16];
-    bool pm = hour >= 12;
-    uint8_t h12 = hour % 12;
-    if (h12 == 0) h12 = 12;
-    snprintf(timeBuf, sizeof(timeBuf), "%d:%02d %s", h12, minute, pm ? "PM" : "AM");
+    if (hasTime) {
+        formatTime(hour, minute, timeBuf, sizeof(timeBuf));
+    } else {
+        snprintf(timeBuf, sizeof(timeBuf), "--:--");
+    }
     drawCenteredText(timeBuf, 0, ZONE_HEADER_Y + 22, SCREEN_W);
 
     display.setFont(&FreeSans9pt7b);
     drawRightAligned(errorMsg, 0, ZONE_HEADER_Y + 22, SCREEN_W);
 }
 
-void renderPlaceholderDashboard(uint8_t hour, uint8_t minute, const char* errorMsg) {
+void renderPlaceholderDashboard(uint8_t hour, uint8_t minute, bool hasTime, const char* errorMsg) {
     WeatherObservation empty = {};
     empty.temp_outdoor = -999;
     empty.temp_indoor = -999;
@@ -441,7 +443,7 @@ void renderPlaceholderDashboard(uint8_t hour, uint8_t minute, const char* errorM
     PressureHistory emptyHist = {};
 
     display.fillScreen(GxEPD_WHITE);
-    renderErrorHeader(hour, minute, errorMsg);
+    renderErrorHeader(hour, minute, hasTime, errorMsg);
     renderAllZoneBorders();
     renderHero(empty);
     renderWindCompass(-999, -999, -999);

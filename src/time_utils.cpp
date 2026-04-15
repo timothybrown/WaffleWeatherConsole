@@ -7,9 +7,16 @@
 #include <time.h>
 #endif
 
+void tzInit() {
+#ifndef NATIVE_TEST
+    setenv("TZ", TZ_INFO, 1);
+    tzset();
+#endif
+}
+
 bool ntpSync() {
 #ifndef NATIVE_TEST
-    configTime(TZ_OFFSET_S, 0, NTP_SERVER);
+    configTzTime(TZ_INFO, NTP_SERVER);
     struct tm timeinfo;
     for (int attempt = 0; attempt < 3; attempt++) {
         if (getLocalTime(&timeinfo, 3000)) {
@@ -36,25 +43,16 @@ uint32_t getEpochTime() {
 #endif
 }
 
-void clockInit(uint8_t* hour, uint8_t* minute) {
+bool clockInit(uint8_t* hour, uint8_t* minute) {
 #ifndef NATIVE_TEST
     struct tm timeinfo;
     if (getLocalTime(&timeinfo, 100)) {
         *hour = timeinfo.tm_hour;
         *minute = timeinfo.tm_min;
+        return true;
     }
 #endif
-}
-
-void clockIncrement(uint8_t* hour, uint8_t* minute) {
-    (*minute)++;
-    if (*minute >= 60) {
-        *minute = 0;
-        (*hour)++;
-        if (*hour >= 24) {
-            *hour = 0;
-        }
-    }
+    return false;
 }
 
 void formatTime(uint8_t hour, uint8_t minute, char* buf, size_t bufLen) {

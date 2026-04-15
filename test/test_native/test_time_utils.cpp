@@ -1,27 +1,6 @@
 #include <unity.h>
 #include "time_utils.h"
 
-void test_clock_increment_normal() {
-    uint8_t h = 10, m = 30;
-    clockIncrement(&h, &m);
-    TEST_ASSERT_EQUAL(10, h);
-    TEST_ASSERT_EQUAL(31, m);
-}
-
-void test_clock_increment_hour_rollover() {
-    uint8_t h = 10, m = 59;
-    clockIncrement(&h, &m);
-    TEST_ASSERT_EQUAL(11, h);
-    TEST_ASSERT_EQUAL(0, m);
-}
-
-void test_clock_increment_day_rollover() {
-    uint8_t h = 23, m = 59;
-    clockIncrement(&h, &m);
-    TEST_ASSERT_EQUAL(0, h);
-    TEST_ASSERT_EQUAL(0, m);
-}
-
 void test_format_time_am() {
     char buf[16];
     formatTime(9, 5, buf, sizeof(buf));
@@ -72,9 +51,6 @@ void test_format_updated_ago_zero_epoch() {
 
 int main() {
     UNITY_BEGIN();
-    RUN_TEST(test_clock_increment_normal);
-    RUN_TEST(test_clock_increment_hour_rollover);
-    RUN_TEST(test_clock_increment_day_rollover);
     RUN_TEST(test_format_time_am);
     RUN_TEST(test_format_time_pm);
     RUN_TEST(test_format_time_noon);

@@ -46,6 +46,6 @@
 
 // --- NTP ---
 #define NTP_SERVER "pool.ntp.org"
-#define TZ_OFFSET_S (-18000) // Eastern Time (UTC-5), adjust for your timezone
+#define TZ_INFO "EST5EDT,M3.2.0,M11.1.0" // POSIX TZ: Eastern w/ automatic DST
 
 #endif

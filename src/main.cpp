@@ -80,11 +80,13 @@ static void renderAndRefresh(bool fullRefresh) {
 
     display.fillScreen(GxEPD_WHITE);
 
+    bool hasTime = lastNtpSync > 0;
+
     if (apiFailCount >= 3 && !hasData) {
-        renderPlaceholderDashboard(clockHour, clockMin,
+        renderPlaceholderDashboard(clockHour, clockMin, hasTime,
             apiFailCount >= 3 ? "(offline)" : "Updated --");
     } else {
-        renderHeader(clockHour, clockMin, updatedAgo);
+        renderHeader(clockHour, clockMin, hasTime, updatedAgo);
         renderAllZoneBorders();
         if (hasData) {
             renderHero(cachedObs);
@@ -131,7 +133,6 @@ static void fetchData() {
     if (now - lastNtpSync > NTP_SYNC_INTERVAL_S || lastNtpSync == 0) {
         if (ntpSync()) {
             lastNtpSync = getEpochTime();
-            clockInit(&clockHour, &clockMin);
         }
     }
 
@@ -179,6 +180,8 @@ void setup() {
     pinMode(PIN_BTN_MIDDLE, INPUT_PULLUP);
     pinMode(PIN_BTN_RIGHT, INPUT_PULLUP);
 
+    tzInit();
+
     bootCount++;
     pressedButton = getPressedButton();
     Serial1.printf("\n=== Boot #%u | wake %d | btn %d | baseline %d ===\n",
@@ -187,8 +190,7 @@ void setup() {
     bool fullRefresh = false;
 
     if (pressedButton == PIN_BTN_LEFT) {
-        Serial1.println("Left: clock tick (1min)");
-        clockIncrement(&clockHour, &clockMin);
+        Serial1.println("Left: refresh");
     } else if (pressedButton == PIN_BTN_MIDDLE) {
         Serial1.println("Middle: data fetch (5min)");
         fetchData();
@@ -204,8 +206,9 @@ void setup() {
         dataWakeCounter++;
     } else {
         Serial1.println("Timer: clock wake");
-        clockIncrement(&clockHour, &clockMin);
     }
+
+    clockInit(&clockHour, &clockMin);
 
     renderAndRefresh(fullRefresh);
 

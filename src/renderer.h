@@ -4,7 +4,7 @@
 #include "display.h"
 #include "weather_data.h"
 
-void renderHeader(uint8_t hour, uint8_t minute, const char* updatedAgo);
+void renderHeader(uint8_t hour, uint8_t minute, bool hasTime, const char* updatedAgo);
 void renderHero(const WeatherObservation& obs);
 void renderWindCompass(float dir, float speed, float gust);
 void renderBarometer(float currentPressure, const PressureHistory& history, float prevPressure);
@@ -13,7 +13,7 @@ void renderAllZoneBorders();
 void renderFullDashboard(const WeatherObservation& obs, const PressureHistory& history,
                          float prevPressure, uint8_t hour, uint8_t minute);
 void renderStaleOverlay();
-void renderErrorHeader(uint8_t hour, uint8_t minute, const char* errorMsg);
-void renderPlaceholderDashboard(uint8_t hour, uint8_t minute, const char* errorMsg);
+void renderErrorHeader(uint8_t hour, uint8_t minute, bool hasTime, const char* errorMsg);
+void renderPlaceholderDashboard(uint8_t hour, uint8_t minute, bool hasTime, const char* errorMsg);
 
 #endif
