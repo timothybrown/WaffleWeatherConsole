@@ -128,10 +128,17 @@ void renderHero(const WeatherObservation& obs) {
 
     // -- Zambretti forecast icon + text (right side) --
     WeatherIcon icon = selectIcon(obs.zambretti_forecast);
-    drawWeatherIcon(ZONE_HERO_X + 560, ZONE_HERO_Y + 20, icon);
+    int16_t iconX = ZONE_HERO_X + ZONE_HERO_W - 200;
+    drawWeatherIcon(iconX + 68, ZONE_HERO_Y + 10, icon);
 
-    display.setFont(&FreeSansBold12pt7b);
-    display.setCursor(ZONE_HERO_X + 560 + 70, ZONE_HERO_Y + 55);
+    // Text below icon, wrapping within the right portion
+    display.setFont(&FreeSansBold9pt7b);
+    int16_t textX = iconX;
+    int16_t textW = ZONE_HERO_W - iconX + ZONE_HERO_X;
+    int16_t x1, y1;
+    uint16_t tw, th;
+    display.getTextBounds(obs.zambretti_forecast, 0, 0, &x1, &y1, &tw, &th);
+    display.setCursor(iconX + (textW - tw) / 2, ZONE_HERO_Y + 90);
     display.print(obs.zambretti_forecast);
 }
 
