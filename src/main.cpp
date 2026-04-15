@@ -144,7 +144,7 @@ static void fetchData() {
 
         if (getEpochTime() - lastHourlyFetch > HOURLY_FETCH_INTERVAL_S || lastHourlyFetch == 0 || !hasData) {
             String hourlyResp;
-            if (apiGetHourly(hourlyResp, 8) && parseHourlyAggregates(hourlyResp, cachedHistory)) {
+            if (apiGetHourly(hourlyResp, 14) && parseHourlyAggregates(hourlyResp, cachedHistory)) {
                 Serial1.printf("Hourly: %d points fetched\n", cachedHistory.count);
                 lastHourlyFetch = getEpochTime();
             }

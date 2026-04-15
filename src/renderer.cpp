@@ -277,7 +277,7 @@ void renderBarometer(float currentPressure, const PressureHistory& history, floa
 
         // X-axis labels
         display.setCursor(chartX, chartY + chartH + 4);
-        display.print("8h");
+        display.print("12h");
         display.setCursor(chartX + chartW - 18, chartY + chartH + 4);
         display.print("now");
 
