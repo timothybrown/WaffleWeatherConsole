@@ -20,6 +20,8 @@ void convertObservation(WeatherObservation& obs) {
     if (isValid(obs.rain_rate))    obs.rain_rate = mmToInches(obs.rain_rate);
     if (isValid(obs.rain_daily))   obs.rain_daily = mmToInches(obs.rain_daily);
     if (isValid(obs.rain_monthly)) obs.rain_monthly = mmToInches(obs.rain_monthly);
+    if (isValid(obs.temp_high))    obs.temp_high = celsiusToFahrenheit(obs.temp_high);
+    if (isValid(obs.temp_low))     obs.temp_low = celsiusToFahrenheit(obs.temp_low);
 #endif
 }
 
@@ -33,9 +35,9 @@ void convertPressureHistory(PressureHistory& history) {
 
 const char* tempUnit() {
 #if DEFAULT_IMPERIAL
-    return "\xB0""F";
+    return "F";
 #else
-    return "\xB0""C";
+    return "C";
 #endif
 }
 

@@ -69,6 +69,20 @@ static bool parseHourly(const char* json, PressureHistory& history) {
     return true;
 }
 
+static bool parseDailyHL(const char* json, float& high, float& low) {
+    JsonDocument doc;
+    DeserializationError err = deserializeJson(doc, json);
+    if (err) return false;
+
+    JsonArray arr = doc.as<JsonArray>();
+    if (arr.size() == 0) return false;
+
+    JsonObject day = arr[0];
+    high = safeFloat(day["temp_outdoor_max"], -999);
+    low = safeFloat(day["temp_outdoor_min"], -999);
+    return (high > -998 || low > -998);
+}
+
 #ifdef NATIVE_TEST
 bool parseLatestObservation(const char* json, WeatherObservation& obs) {
     return parseObservation(json, obs);
@@ -76,11 +90,17 @@ bool parseLatestObservation(const char* json, WeatherObservation& obs) {
 bool parseHourlyAggregates(const char* json, PressureHistory& history) {
     return parseHourly(json, history);
 }
+bool parseDailyHighLow(const char* json, float& high, float& low) {
+    return parseDailyHL(json, high, low);
+}
 #else
 bool parseLatestObservation(const String& json, WeatherObservation& obs) {
     return parseObservation(json.c_str(), obs);
 }
 bool parseHourlyAggregates(const String& json, PressureHistory& history) {
     return parseHourly(json.c_str(), history);
+}
+bool parseDailyHighLow(const String& json, float& high, float& low) {
+    return parseDailyHL(json.c_str(), high, low);
 }
 #endif

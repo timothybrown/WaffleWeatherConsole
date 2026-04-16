@@ -65,6 +65,25 @@ void test_parse_hourly_empty() {
     TEST_ASSERT_EQUAL(0, hist.count);
 }
 
+void test_parse_daily_high_low() {
+    const char* json = R"([{"bucket":"2026-04-15T00:00:00+00:00","station_id":"test","temp_outdoor_max":28.5,"temp_outdoor_min":14.2}])";
+    float high = -999, low = -999;
+    TEST_ASSERT_TRUE(parseDailyHighLow(json, high, low));
+    TEST_ASSERT_FLOAT_WITHIN(0.01, 28.5, high);
+    TEST_ASSERT_FLOAT_WITHIN(0.01, 14.2, low);
+}
+
+void test_parse_daily_high_low_empty() {
+    float high = -999, low = -999;
+    TEST_ASSERT_FALSE(parseDailyHighLow("[]", high, low));
+}
+
+void test_parse_daily_high_low_null() {
+    const char* json = R"([{"bucket":"2026-04-15T00:00:00+00:00","station_id":"test","temp_outdoor_max":null,"temp_outdoor_min":null}])";
+    float high = -999, low = -999;
+    TEST_ASSERT_FALSE(parseDailyHighLow(json, high, low));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_parse_latest_basic_fields);
@@ -72,5 +91,8 @@ int main() {
     RUN_TEST(test_parse_latest_invalid_json);
     RUN_TEST(test_parse_hourly);
     RUN_TEST(test_parse_hourly_empty);
+    RUN_TEST(test_parse_daily_high_low);
+    RUN_TEST(test_parse_daily_high_low_empty);
+    RUN_TEST(test_parse_daily_high_low_null);
     return UNITY_END();
 }

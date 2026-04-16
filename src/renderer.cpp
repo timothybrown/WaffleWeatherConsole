@@ -33,6 +33,11 @@ static void drawDashedRect(int16_t x, int16_t y, int16_t w, int16_t h) {
     }
 }
 
+static void drawDegree(int16_t x, int16_t y, int16_t r) {
+    display.drawCircle(x, y, r, GxEPD_BLACK);
+    display.drawCircle(x, y, r - 1, GxEPD_BLACK);
+}
+
 static void drawRightAligned(const char* text, int16_t x, int16_t y, int16_t w) {
     int16_t x1, y1;
     uint16_t tw, th;
@@ -72,16 +77,58 @@ void renderHero(const WeatherObservation& obs) {
     display.fillRect(ZONE_HERO_X, ZONE_HERO_Y, ZONE_HERO_W, ZONE_HERO_H, GxEPD_WHITE);
 
     // -- Outdoor temperature (big hero number) --
-    char tempBuf[16];
-    if (obs.temp_outdoor > -998) {
-        snprintf(tempBuf, sizeof(tempBuf), "%.1f%s", obs.temp_outdoor, tempUnit());
-    } else {
-        snprintf(tempBuf, sizeof(tempBuf), "--%s", tempUnit());
-    }
+    char numBuf[12];
+    if (obs.temp_outdoor > -998)
+        snprintf(numBuf, sizeof(numBuf), "%.1f", obs.temp_outdoor);
+    else
+        snprintf(numBuf, sizeof(numBuf), "--");
 
     display.setFont(&FreeSansBold24pt7b);
     display.setCursor(ZONE_HERO_X + 20, ZONE_HERO_Y + 60);
-    display.print(tempBuf);
+    display.print(numBuf);
+    int16_t cx = display.getCursorX();
+    drawDegree(cx + 5, ZONE_HERO_Y + 28, 5);
+    display.setCursor(cx + 14, ZONE_HERO_Y + 60);
+    display.print(tempUnit());
+
+    // Measure full rendered width for positioning high/low
+    char tempBuf[16];
+    snprintf(tempBuf, sizeof(tempBuf), "%s %s", numBuf, tempUnit());
+    int16_t hlX1, hlY1;
+    uint16_t hlTW, hlTH;
+    display.getTextBounds(tempBuf, ZONE_HERO_X + 20, ZONE_HERO_Y + 60, &hlX1, &hlY1, &hlTW, &hlTH);
+    int16_t hlX = hlX1 + hlTW + 20;
+
+    display.setFont(&FreeSansBold9pt7b);
+    char hiNum[12], loNum[12];
+    if (obs.temp_high > -998)
+        snprintf(hiNum, sizeof(hiNum), "%.0f", obs.temp_high);
+    else
+        snprintf(hiNum, sizeof(hiNum), "--");
+    if (obs.temp_low > -998)
+        snprintf(loNum, sizeof(loNum), "%.0f", obs.temp_low);
+    else
+        snprintf(loNum, sizeof(loNum), "--");
+
+    // Up arrow + high
+    int16_t hiY = ZONE_HERO_Y + 46;
+    display.fillTriangle(hlX, hiY - 7, hlX - 4, hiY, hlX + 4, hiY, GxEPD_BLACK);
+    display.setCursor(hlX + 8, hiY);
+    display.print(hiNum);
+    int16_t hiCx = display.getCursorX();
+    drawDegree(hiCx + 3, hiY - 11, 2);
+    display.setCursor(hiCx + 8, hiY);
+    display.print(tempUnit());
+
+    // Down arrow + low
+    int16_t loY = ZONE_HERO_Y + 66;
+    display.fillTriangle(hlX, loY, hlX - 4, loY - 7, hlX + 4, loY - 7, GxEPD_BLACK);
+    display.setCursor(hlX + 8, loY);
+    display.print(loNum);
+    int16_t loCx = display.getCursorX();
+    drawDegree(loCx + 3, loY - 11, 2);
+    display.setCursor(loCx + 8, loY);
+    display.print(tempUnit());
 
     // Inverted badge for extremes
     bool extreme = false;
@@ -94,26 +141,35 @@ void renderHero(const WeatherObservation& obs) {
         int16_t x1, y1;
         uint16_t tw, th;
         display.getTextBounds(tempBuf, ZONE_HERO_X + 20, ZONE_HERO_Y + 60, &x1, &y1, &tw, &th);
-        display.fillRect(x1 - 4, y1 - 4, tw + 8, th + 8, GxEPD_BLACK);
+        display.fillRect(x1 - 4, y1 - 4, tw + 22, th + 8, GxEPD_BLACK);
         display.setTextColor(GxEPD_WHITE);
+        display.setFont(&FreeSansBold24pt7b);
         display.setCursor(ZONE_HERO_X + 20, ZONE_HERO_Y + 60);
-        display.print(tempBuf);
+        display.print(numBuf);
+        int16_t ecx = display.getCursorX();
+        display.drawCircle(ecx + 5, ZONE_HERO_Y + 28, 5, GxEPD_WHITE);
+        display.drawCircle(ecx + 5, ZONE_HERO_Y + 28, 4, GxEPD_WHITE);
+        display.setCursor(ecx + 14, ZONE_HERO_Y + 60);
+        display.print(tempUnit());
         display.setTextColor(GxEPD_BLACK);
     }
 
     // -- Indoor temperature (small, below outdoor) --
     display.setFont(&FreeSans9pt7b);
-    char indoorBuf[24];
-    if (obs.temp_indoor > -998) {
-        snprintf(indoorBuf, sizeof(indoorBuf), "In: %.1f%s", obs.temp_indoor, tempUnit());
-    } else {
-        snprintf(indoorBuf, sizeof(indoorBuf), "In: --%s", tempUnit());
-    }
+    char inNum[12];
+    if (obs.temp_indoor > -998)
+        snprintf(inNum, sizeof(inNum), "%.1f", obs.temp_indoor);
+    else
+        snprintf(inNum, sizeof(inNum), "--");
     display.setCursor(ZONE_HERO_X + 24, ZONE_HERO_Y + 85);
-    display.print(indoorBuf);
+    display.print("In: ");
+    display.print(inNum);
+    int16_t inCx = display.getCursorX();
+    drawDegree(inCx + 3, ZONE_HERO_Y + 74, 2);
+    display.setCursor(inCx + 8, ZONE_HERO_Y + 85);
+    display.print(tempUnit());
 
     // -- Secondary values (feels, dew, hum) --
-    char secBuf[64];
     char feelStr[12], dewStr[12], humStr[12];
     if (obs.feels_like > -998) snprintf(feelStr, sizeof(feelStr), "%.1f", obs.feels_like);
     else snprintf(feelStr, sizeof(feelStr), "--");
@@ -122,10 +178,21 @@ void renderHero(const WeatherObservation& obs) {
     if (obs.humidity_outdoor > -998) snprintf(humStr, sizeof(humStr), "%.0f%%", obs.humidity_outdoor);
     else snprintf(humStr, sizeof(humStr), "--%");
 
-    snprintf(secBuf, sizeof(secBuf), "Feels %s%s   Dew %s%s   Hum %s",
-             feelStr, tempUnit(), dewStr, tempUnit(), humStr);
     display.setCursor(ZONE_HERO_X + 24, ZONE_HERO_Y + 115);
-    display.print(secBuf);
+    display.print("Feels ");
+    display.print(feelStr);
+    int16_t fCx = display.getCursorX();
+    drawDegree(fCx + 2, ZONE_HERO_Y + 104, 2);
+    display.setCursor(fCx + 7, ZONE_HERO_Y + 115);
+    display.print(tempUnit());
+    display.print("   Dew ");
+    display.print(dewStr);
+    int16_t dCx = display.getCursorX();
+    drawDegree(dCx + 2, ZONE_HERO_Y + 104, 2);
+    display.setCursor(dCx + 7, ZONE_HERO_Y + 115);
+    display.print(tempUnit());
+    display.print("   Hum ");
+    display.print(humStr);
 
     // -- Zambretti forecast icon + text (right side) --
     WeatherIcon icon = selectIcon(obs.zambretti_forecast);
@@ -438,6 +505,8 @@ void renderPlaceholderDashboard(uint8_t hour, uint8_t minute, bool hasTime, cons
     empty.rain_rate = -999;
     empty.rain_daily = -999;
     empty.rain_monthly = -999;
+    empty.temp_high = -999;
+    empty.temp_low = -999;
     empty.zambretti_forecast[0] = '\0';
 
     PressureHistory emptyHist = {};

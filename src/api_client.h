@@ -5,5 +5,6 @@
 
 bool apiGetLatest(String& response);
 bool apiGetHourly(String& response, uint8_t hours);
+bool apiGetDaily(String& response);
 
 #endif

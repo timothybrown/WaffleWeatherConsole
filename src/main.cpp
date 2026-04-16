@@ -143,6 +143,17 @@ static void fetchData() {
         apiFailCount = 0;
         lastDataEpoch = getEpochTime();
 
+        String dailyResp;
+        float high = -999, low = -999;
+        if (apiGetDaily(dailyResp) && parseDailyHighLow(dailyResp, high, low)) {
+            obs.temp_high = high;
+            obs.temp_low = low;
+            Serial1.printf("Daily: hi=%.1f lo=%.1f\n", high, low);
+        } else {
+            obs.temp_high = -999;
+            obs.temp_low = -999;
+        }
+
         uint32_t now = getEpochTime();
         bool hasValidTime = now > 1000000000;
         if (hasValidTime && (now - lastHourlyFetch > HOURLY_FETCH_INTERVAL_S || lastHourlyFetch == 0 || !hasData)) {

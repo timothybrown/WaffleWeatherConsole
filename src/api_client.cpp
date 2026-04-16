@@ -68,3 +68,23 @@ bool apiGetHourly(String& response, uint8_t hours) {
     Serial1.printf("API: GET %s\n", url.c_str());
     return httpGet(url, response);
 }
+
+bool apiGetDaily(String& response) {
+    String base = resolveBaseUrl();
+
+    time_t now;
+    time(&now);
+
+    struct tm tmLocal;
+    localtime_r(&now, &tmLocal);
+
+    char startBuf[32], endBuf[32];
+    snprintf(startBuf, sizeof(startBuf), "%04d-%02d-%02dT00:00:00Z",
+             tmLocal.tm_year + 1900, tmLocal.tm_mon + 1, tmLocal.tm_mday);
+    snprintf(endBuf, sizeof(endBuf), "%04d-%02d-%02dT23:59:59Z",
+             tmLocal.tm_year + 1900, tmLocal.tm_mon + 1, tmLocal.tm_mday);
+
+    String url = base + "/api/v1/observations/daily?start=" + startBuf + "&end=" + endBuf;
+    Serial1.printf("API: GET %s\n", url.c_str());
+    return httpGet(url, response);
+}

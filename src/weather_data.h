@@ -16,6 +16,8 @@ struct WeatherObservation {
     float rain_rate;
     float rain_daily;
     float rain_monthly;
+    float temp_high;
+    float temp_low;
     char zambretti_forecast[64];
     char timestamp[32];
     bool valid;
