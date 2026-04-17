@@ -44,8 +44,7 @@
 #define PAGE_CLOCK      1
 
 // --- Timing ---
-#define CLOCK_WAKE_INTERVAL_US      (60ULL * 1000000ULL)   // 60 seconds (battery / dashboard)
-#define CLOCK_WAKE_FAST_US          (1ULL * 1000000ULL)    // 1 second (USB + clock page)
+#define CLOCK_WAKE_INTERVAL_US      (60ULL * 1000000ULL)   // 60 seconds
 #define DATA_WAKE_INTERVAL_S        300                     // 5 minutes
 #define FULL_REFRESH_INTERVAL_S     3600                    // 1 hour
 #define NTP_SYNC_INTERVAL_S         86400                   // once per day

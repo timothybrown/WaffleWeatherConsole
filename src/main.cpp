@@ -187,118 +187,6 @@ static void goToSleep() {
     esp_deep_sleep_start();
 }
 
-static uint8_t pollButton() {
-    if (digitalRead(PIN_BTN_LEFT) == LOW) return PIN_BTN_LEFT;
-    if (digitalRead(PIN_BTN_RIGHT) == LOW) return PIN_BTN_RIGHT;
-    if (digitalRead(PIN_BTN_SELECT) == LOW) return PIN_BTN_SELECT;
-    return 0;
-}
-
-static bool checkUSBPower() {
-    Wire.begin(39, 40);
-    Wire.beginTransmission(0x6B);
-    Wire.write(0x08);
-    if (Wire.endTransmission() != 0) {
-        Wire.end();
-        return false;
-    }
-    Wire.requestFrom((uint8_t)0x6B, (uint8_t)1);
-    bool usb = false;
-    if (Wire.available()) {
-        uint8_t reg = Wire.read();
-        usb = ((reg >> 5) & 0x07) != 0;
-    }
-    Wire.end();
-    return usb;
-}
-
-static void readClockFields() {
-    clockInitWithSeconds(&clockHour, &clockMin, &clockSec);
-    struct tm ti;
-    if (getLocalTime(&ti, 100)) {
-        clockWday = ti.tm_wday;
-        clockMonth = ti.tm_mon;
-        clockMday = ti.tm_mday;
-    }
-}
-
-static void handleTickButton(uint8_t btn) {
-    if (btn == PIN_BTN_LEFT) {
-        currentPage = (currentPage == 0) ? (NUM_PAGES - 1) : (currentPage - 1);
-        Serial1.printf("Left: page %d\n", currentPage);
-    } else if (btn == PIN_BTN_RIGHT) {
-        currentPage = (currentPage + 1) % NUM_PAGES;
-        Serial1.printf("Right: page %d\n", currentPage);
-    } else if (btn == PIN_BTN_SELECT) {
-        Serial1.println("Select: data fetch + full refresh");
-        lastHourlyFetch = 0;
-        fetchData();
-    }
-    readClockFields();
-    renderAndRefresh(btn == PIN_BTN_SELECT);
-    while (pollButton() != 0) delay(10);
-}
-
-static void clockTickLoop() {
-    Serial1.println("Entering clock tick loop (USB mode)");
-    uint8_t lastSec = clockSec;
-    uint32_t lastUSBCheckMs = millis();
-
-    uint8_t lastMin = clockMin;
-
-    while (true) {
-        // Poll until minute changes or button pressed
-        while (true) {
-            uint8_t btn = pollButton();
-            if (btn != 0) {
-                delay(50);
-                if (pollButton() == btn) {
-                    handleTickButton(btn);
-                    if (currentPage != PAGE_CLOCK) {
-                        Serial1.println("Exiting tick loop: page changed");
-                        return;
-                    }
-                    lastMin = clockMin;
-                }
-                continue;
-            }
-
-            clockInitWithSeconds(&clockHour, &clockMin, &clockSec);
-            if (clockMin != lastMin) break;
-            delay(100);  // 100ms poll is fine for minute-level updates
-        }
-        lastMin = clockMin;
-
-        readClockFields();
-
-        // Data fetch check
-        uint32_t now = getEpochTime();
-        if (now > 1000000000 && (now - lastDataEpoch) >= DATA_WAKE_INTERVAL_S) {
-            Serial1.println("Tick loop: data fetch");
-            fetchData();
-        }
-
-        // Full refresh check
-        bool fullRefresh = false;
-        if (now > 1000000000 && lastFullRefresh > 0 &&
-            (now - lastFullRefresh) >= FULL_REFRESH_INTERVAL_S) {
-            fullRefresh = true;
-        }
-
-        renderAndRefresh(fullRefresh);
-
-        // USB check every 30 seconds
-        if ((millis() - lastUSBCheckMs) >= 30000) {
-            lastUSBCheckMs = millis();
-            if (!checkUSBPower()) {
-                Serial1.println("Exiting tick loop: USB disconnected");
-                onUSBPower = false;
-                return;
-            }
-        }
-    }
-}
-
 static void renderAndRefresh(bool fullRefresh) {
     uint32_t now = getEpochTime();
 
@@ -481,11 +369,6 @@ void setup() {
     }
 
     renderAndRefresh(fullRefresh);
-
-    if (currentPage == PAGE_CLOCK && onUSBPower) {
-        clockTickLoop();
-        // Fell through — page changed or USB disconnected
-    }
 
     goToSleep();
 }
