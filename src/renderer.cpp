@@ -519,3 +519,19 @@ void renderPlaceholderDashboard(uint8_t hour, uint8_t minute, bool hasTime, cons
     renderBarometer(-999, emptyHist, -999);
     renderRain(-999, -999, -999);
 }
+
+void renderPageDots(uint8_t currentPage, uint8_t numPages, int16_t y) {
+    int16_t dotRadius = 4;
+    int16_t dotSpacing = 14;
+    int16_t totalW = numPages * dotSpacing - (dotSpacing - dotRadius * 2);
+    int16_t startX = (SCREEN_W - totalW) / 2;
+
+    for (uint8_t i = 0; i < numPages; i++) {
+        int16_t cx = startX + i * dotSpacing + dotRadius;
+        if (i == currentPage) {
+            display.fillCircle(cx, y, dotRadius, GxEPD_BLACK);
+        } else {
+            display.drawCircle(cx, y, dotRadius, GxEPD_BLACK);
+        }
+    }
+}

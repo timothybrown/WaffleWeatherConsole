@@ -16,4 +16,6 @@ void renderStaleOverlay();
 void renderErrorHeader(uint8_t hour, uint8_t minute, bool hasTime, const char* errorMsg);
 void renderPlaceholderDashboard(uint8_t hour, uint8_t minute, bool hasTime, const char* errorMsg);
 
+void renderPageDots(uint8_t currentPage, uint8_t numPages, int16_t y);
+
 #endif
