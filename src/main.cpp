@@ -117,22 +117,27 @@ static void readBattery() {
                    pgStat, vsysStat,
                    onUSBPower ? "yes" : "no", sysStatus);
 
-    // Read battery voltage via ESP32 ADC (10k/10k divider, GPIO1 via TPS22916 load switch)
+    // Read battery voltage via ESP32 ADC (divider, GPIO1 via TPS22916 load switch)
     pinMode(PIN_VBAT_EN, OUTPUT);
     pinMode(PIN_VBAT_ADC, INPUT);
     analogReadResolution(12);
     analogSetPinAttenuation(PIN_VBAT_ADC, ADC_11db);
     digitalWrite(PIN_VBAT_EN, HIGH);
     delayMicroseconds(500);
-    uint32_t sum = 0;
+    // Use calibrated millivolt reading
+    uint32_t sumMv = 0;
+    uint32_t sumRaw = 0;
     for (int i = 0; i < 8; i++) {
-        sum += analogRead(PIN_VBAT_ADC);
+        sumRaw += analogRead(PIN_VBAT_ADC);
+        sumMv += analogReadMilliVolts(PIN_VBAT_ADC);
         delayMicroseconds(100);
     }
-    lastBatteryRaw = sum / 8;
+    uint16_t rawAvg = sumRaw / 8;
+    uint16_t mvAvg = sumMv / 8;
     digitalWrite(PIN_VBAT_EN, LOW);
-    float voltage = lastBatteryRaw * 3.3f / 4095.0f * 2.0f;
-    Serial1.printf("Battery: ADC=%d (~%.2fV)\n", lastBatteryRaw, voltage);
+    // Divider ratio calibrated: 4175mV actual / 1895mV at ADC = 2.203
+    lastBatteryRaw = (uint16_t)(mvAvg * 2.203f);
+    Serial1.printf("Battery: raw=%d cal=%dmV bat=~%dmV\n", rawAvg, mvAvg, lastBatteryRaw);
 
     Wire.end();
 }

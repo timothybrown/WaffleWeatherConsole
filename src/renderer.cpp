@@ -591,21 +591,16 @@ void drawPowerIcon(int16_t x, int16_t y, bool onUSB, uint16_t batteryRaw) {
         display.fillTriangle(x + 11, y + 2, x + 7, y + 6, x + 10, y + 6, GxEPD_BLACK);
         display.fillTriangle(x + 10, y + 5, x + 13, y + 5, x + 9, y + 9, GxEPD_BLACK);
     } else {
-        // ADC raw value via 10k/10k divider, 12-bit, 11dB (3.3V ref)
-        // 4.2V -> 2.1V divider -> ~2607 ADC (full)
-        // 3.7V -> 1.85V -> ~2296 ADC (nominal)
-        // 3.4V -> 1.70V -> ~2110 ADC (low)
-        // 3.0V -> 1.50V -> ~1862 ADC (critical)
+        // batteryRaw is estimated battery millivolts (calibrated ADC * 2)
         static uint8_t lastBars = 3;
         uint8_t bars;
-        if (batteryRaw > 2400) bars = 3;
-        else if (batteryRaw > 2200) bars = 2;
-        else if (batteryRaw > 2000) bars = 1;
-        else bars = 0;
+        if (batteryRaw > 3900) bars = 3;       // >3.9V full
+        else if (batteryRaw > 3600) bars = 2;  // >3.6V medium
+        else if (batteryRaw > 3300) bars = 1;  // >3.3V low
+        else bars = 0;                          // critical
 
-        // Hysteresis: only drop bars when clearly below threshold
         if (bars < lastBars) {
-            uint16_t upThresh[] = {0, 2050, 2250, 2450};
+            uint16_t upThresh[] = {0, 3400, 3700, 4000};
             if (batteryRaw >= upThresh[lastBars]) bars = lastBars;
         }
         lastBars = bars;
