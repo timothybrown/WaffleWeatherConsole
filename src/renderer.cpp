@@ -46,7 +46,39 @@ static void drawRightAligned(const char* text, int16_t x, int16_t y, int16_t w) 
     display.print(text);
 }
 
-void renderHeader(uint8_t hour, uint8_t minute, bool hasTime, const char* updatedAgo) {
+void drawWifiIcon(int16_t cx, int16_t cy, bool connected) {
+    if (connected) {
+        // Three thick arcs radiating upward from center dot
+        for (int16_t r = 5; r <= 13; r += 4) {
+            for (int16_t dr = 0; dr < 2; dr++) {
+                for (int a = -50; a <= 50; a++) {
+                    float rad = (float)(a - 90) * 3.14159f / 180.0f;
+                    int16_t px = cx + (int16_t)(cosf(rad) * (r + dr));
+                    int16_t py = cy + (int16_t)(sinf(rad) * (r + dr));
+                    display.drawPixel(px, py, GxEPD_BLACK);
+                }
+            }
+        }
+        display.fillCircle(cx, cy, 2, GxEPD_BLACK);
+    } else {
+        // X mark
+        for (int d = -1; d <= 0; d++) {
+            display.drawLine(cx - 6, cy - 6 + d, cx + 6, cy + 6 + d, GxEPD_BLACK);
+            display.drawLine(cx - 6, cy + 6 + d, cx + 6, cy - 6 + d, GxEPD_BLACK);
+        }
+    }
+}
+
+void drawStaleIcon(int16_t cx, int16_t cy) {
+    // Exclamation in circle
+    display.drawCircle(cx, cy, 7, GxEPD_BLACK);
+    display.drawCircle(cx, cy, 6, GxEPD_BLACK);
+    display.fillRect(cx - 1, cy - 4, 2, 5, GxEPD_BLACK);
+    display.fillRect(cx - 1, cy + 3, 2, 2, GxEPD_BLACK);
+}
+
+void renderHeader(uint8_t hour, uint8_t minute, bool hasTime,
+                  bool staleData, bool onUSB, uint16_t batteryRaw, uint8_t apiFailCount) {
     display.fillRect(ZONE_HEADER_X, ZONE_HEADER_Y, ZONE_HEADER_W, ZONE_HEADER_H, GxEPD_WHITE);
     display.drawFastHLine(0, ZONE_HEADER_H - 1, SCREEN_W, GxEPD_BLACK);
 
@@ -63,8 +95,20 @@ void renderHeader(uint8_t hour, uint8_t minute, bool hasTime, const char* update
     }
     drawCenteredText(timeBuf, 0, ZONE_HEADER_Y + 22, SCREEN_W);
 
-    display.setFont(&FreeSans9pt7b);
-    drawRightAligned(updatedAgo, 0, ZONE_HEADER_Y + 22, SCREEN_W);
+    // Status icons right-aligned: [stale] [wifi] [battery]
+    int16_t iy = ZONE_HEADER_Y + 10;
+    int16_t ix = SCREEN_W - 4;
+
+    ix -= 23;
+    drawPowerIcon(ix, iy - 4, onUSB, batteryRaw);
+
+    ix -= 20;
+    drawWifiIcon(ix, iy + 2, apiFailCount < 3);
+
+    if (staleData) {
+        ix -= 20;
+        drawStaleIcon(ix, iy + 2);
+    }
 }
 
 void renderAllZoneBorders() {
@@ -454,7 +498,7 @@ void renderFullDashboard(const WeatherObservation& obs, const PressureHistory& h
     display.firstPage();
     do {
         display.fillScreen(GxEPD_WHITE);
-        renderHeader(hour, minute, true, updatedAgo);
+        renderHeader(hour, minute, true, false, false, 0, 0);
         renderAllZoneBorders();
         renderHero(obs);
         renderWindCompass(obs.wind_dir, obs.wind_speed, obs.wind_gust);
@@ -532,6 +576,42 @@ void renderPageDots(uint8_t currentPage, uint8_t numPages, int16_t y) {
             display.fillCircle(cx, y, dotRadius, GxEPD_BLACK);
         } else {
             display.drawCircle(cx, y, dotRadius, GxEPD_BLACK);
+        }
+    }
+}
+
+void drawPowerIcon(int16_t x, int16_t y, bool onUSB, uint16_t batteryRaw) {
+    // Battery outline: 20x12 body + 3x6 nub
+    display.drawRect(x, y, 20, 12, GxEPD_BLACK);
+    display.drawRect(x + 1, y + 1, 18, 10, GxEPD_BLACK);
+    display.fillRect(x + 20, y + 3, 3, 6, GxEPD_BLACK);
+
+    if (onUSB) {
+        // Lightning bolt inside battery
+        display.fillTriangle(x + 11, y + 2, x + 7, y + 6, x + 10, y + 6, GxEPD_BLACK);
+        display.fillTriangle(x + 10, y + 5, x + 13, y + 5, x + 9, y + 9, GxEPD_BLACK);
+    } else {
+        // ADC raw value via 10k/10k divider, 12-bit, 11dB (3.3V ref)
+        // 4.2V -> 2.1V divider -> ~2607 ADC (full)
+        // 3.7V -> 1.85V -> ~2296 ADC (nominal)
+        // 3.4V -> 1.70V -> ~2110 ADC (low)
+        // 3.0V -> 1.50V -> ~1862 ADC (critical)
+        static uint8_t lastBars = 3;
+        uint8_t bars;
+        if (batteryRaw > 2400) bars = 3;
+        else if (batteryRaw > 2200) bars = 2;
+        else if (batteryRaw > 2000) bars = 1;
+        else bars = 0;
+
+        // Hysteresis: only drop bars when clearly below threshold
+        if (bars < lastBars) {
+            uint16_t upThresh[] = {0, 2050, 2250, 2450};
+            if (batteryRaw >= upThresh[lastBars]) bars = lastBars;
+        }
+        lastBars = bars;
+
+        for (uint8_t i = 0; i < bars; i++) {
+            display.fillRect(x + 3 + i * 5, y + 3, 4, 6, GxEPD_BLACK);
         }
     }
 }

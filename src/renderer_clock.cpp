@@ -11,6 +11,9 @@
 
 #include "fonts/OutfitBold72pt7b.h"
 #include "fonts/OutfitBold96pt7b.h"
+#include "fonts/IBMPlexMonoBold72pt7b.h"
+#include "fonts/IBMPlexMonoLight24pt7b.h"
+#include "fonts/IBMPlexMonoRegular14pt7b.h"
 #include "fonts/OutfitBold28pt7b.h"
 #include "fonts/OutfitLight24pt7b.h"
 #include "fonts/OutfitMedium14pt7b.h"
@@ -36,41 +39,6 @@ static void drawDegree(int16_t x, int16_t y, int16_t r) {
 }
 
 // ---------------------------------------------------------------------------
-// WiFi status icon (top-right)
-// ---------------------------------------------------------------------------
-
-static void drawWifiIcon(int16_t cx, int16_t cy, bool connected) {
-    if (connected) {
-        // Three concentric quarter-circle arcs + center dot
-        for (int16_t r = 8; r <= 16; r += 4) {
-            for (int a = 0; a <= 90; a++) {
-                float rad = (float)(a + 180) * 3.14159f / 180.0f;
-                int16_t px = cx + (int16_t)(cosf(rad) * r);
-                int16_t py = cy + (int16_t)(sinf(rad) * r);
-                display.drawPixel(px, py, GxEPD_BLACK);
-            }
-        }
-        display.fillCircle(cx, cy, 2, GxEPD_BLACK);
-    } else {
-        // X mark
-        display.drawLine(cx - 8, cy - 8, cx + 8, cy + 8, GxEPD_BLACK);
-        display.drawLine(cx - 8, cy + 8, cx + 8, cy - 8, GxEPD_BLACK);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Stale data warning triangle
-// ---------------------------------------------------------------------------
-
-static void drawStaleWarning(int16_t cx, int16_t cy) {
-    // Small triangle with exclamation mark
-    int16_t sz = 10;
-    display.drawTriangle(cx, cy - sz, cx - sz, cy + sz, cx + sz, cy + sz, GxEPD_BLACK);
-    display.drawFastVLine(cx, cy - sz + 5, sz - 2, GxEPD_BLACK);
-    display.fillCircle(cx, cy + sz - 3, 1, GxEPD_BLACK);
-}
-
-// ---------------------------------------------------------------------------
 // Trend arrow character
 // ---------------------------------------------------------------------------
 
@@ -88,17 +56,24 @@ static void renderClockArea(uint8_t hour, uint8_t minute, uint8_t second,
                             uint8_t wday, uint8_t month, uint8_t mday,
                             bool onUSBPower, bool hasTime,
                             bool staleData, uint8_t apiFailCount,
-                            uint8_t currentPage, uint8_t numPages) {
+                            uint8_t currentPage, uint8_t numPages,
+                            uint16_t batteryRaw) {
     display.fillRect(0, CLOCK_AREA_Y, SCREEN_W, CLOCK_AREA_H, GxEPD_WHITE);
 
-    // --- Status icons (top-right corner) ---
-    int16_t iconX = SCREEN_W - 30;
-    int16_t iconY = 18;
+    // --- Status icons (top-right, same order as dashboard header) ---
+    int16_t iy = 10;
+    int16_t ix = SCREEN_W - 4;
+
+    ix -= 23;
+    drawPowerIcon(ix, iy - 4, onUSBPower, batteryRaw);
+
+    ix -= 20;
+    drawWifiIcon(ix, iy + 2, apiFailCount < 3);
 
     if (staleData) {
-        drawStaleWarning(iconX - 28, iconY);
+        ix -= 20;
+        drawStaleIcon(ix, iy + 2);
     }
-    drawWifiIcon(iconX, iconY, apiFailCount < 3);
 
     // --- Time display ---
     uint8_t displayHour = hour % 12;
@@ -116,7 +91,6 @@ static void renderClockArea(uint8_t hour, uint8_t minute, uint8_t second,
     int16_t timeZoneBot = CLOCK_AREA_H - 50;
     int16_t timeZoneCenterY = (timeZoneTop + timeZoneBot) / 2;
 
-    // Pick font — try 72pt, fall back to 28pt if too tall
     const GFXfont* timeFont = &Outfit_Bold72pt7b;
     display.setFont(timeFont);
     int16_t x1, y1;
@@ -130,57 +104,14 @@ static void renderClockArea(uint8_t hour, uint8_t minute, uint8_t second,
         display.getTextBounds(hmBuf, 0, 0, &x1, &y1, &hmW, &hmH);
     }
 
-    Serial1.printf("Clock: hmW=%d hmH=%d y1=%d maxH=%d font=%s\n",
-                   hmW, hmH, y1, maxTimeH, timeFont == &Outfit_Bold72pt7b ? "72pt" : "28pt");
-
-    // Baseline: center the bounding box vertically in the time zone
-    // Text top = baseY + y1, text bottom = baseY + y1 + hmH
-    // Center: baseY + y1 + hmH/2 = timeZoneCenterY
     int16_t baseY = timeZoneCenterY - y1 - (int16_t)(hmH / 2);
 
-    if (onUSBPower && hasTime) {
-        // USB mode: HH:MM + seconds + AM/PM stacked to the right
-        char secBuf[4];
-        snprintf(secBuf, sizeof(secBuf), "%02d", second);
-        const char* ampm = isPM ? "PM" : "AM";
-
-        display.setFont(&Outfit_Light24pt7b);
-        int16_t sx1, sy1;
-        uint16_t secW, secH;
-        display.getTextBounds(secBuf, 0, 0, &sx1, &sy1, &secW, &secH);
-
-        display.setFont(&Outfit_Medium14pt7b);
-        int16_t ax1, ay1;
-        uint16_t ampmW, ampmH;
-        display.getTextBounds(ampm, 0, 0, &ax1, &ay1, &ampmW, &ampmH);
-
-        int16_t stackW = secW > ampmW ? secW : ampmW;
-        int16_t gap = 8;
-        int16_t totalW = (int16_t)hmW + gap + stackW;
-        int16_t startX = (SCREEN_W - totalW) / 2;
-
-        // Draw HH:MM
-        display.setFont(timeFont);
-        display.setCursor(startX, baseY);
-        display.print(hmBuf);
-
-        // Seconds — aligned to top of HH:MM
-        int16_t stackX = startX + (int16_t)hmW + gap;
-        int16_t hmTop = baseY + y1;
-        display.setFont(&Outfit_Light24pt7b);
-        display.setCursor(stackX, hmTop - sy1);
-        display.print(secBuf);
-
-        // AM/PM — below seconds
-        display.setFont(&Outfit_Medium14pt7b);
-        display.setCursor(stackX, hmTop - sy1 + (int16_t)secH + 6 - ay1);
-        display.print(ampm);
-    } else {
-        // Battery mode (or no time): HH:MM centered, AM/PM to the right
+    {
+        // HH:MM centered, AM/PM to the right
         const char* ampm = (hasTime && isPM) ? "PM" : (hasTime ? "AM" : "");
 
         if (ampm[0]) {
-            display.setFont(&Outfit_Medium14pt7b);
+            display.setFont(&IBMPlexMono_Regular14pt7b);
             int16_t ax1, ay1;
             uint16_t ampmW, ampmH;
             display.getTextBounds(ampm, 0, 0, &ax1, &ay1, &ampmW, &ampmH);
@@ -193,7 +124,7 @@ static void renderClockArea(uint8_t hour, uint8_t minute, uint8_t second,
             display.setCursor(startX, baseY);
             display.print(hmBuf);
 
-            display.setFont(&Outfit_Medium14pt7b);
+            display.setFont(&IBMPlexMono_Regular14pt7b);
             display.setCursor(startX + (int16_t)hmW + gap, baseY);
             display.print(ampm);
         } else {
@@ -409,9 +340,11 @@ void renderClockPage(uint8_t hour, uint8_t minute, uint8_t second,
                      const WeatherObservation& obs,
                      int8_t trendIndoor, int8_t trendOutdoor,
                      uint8_t currentPage, uint8_t numPages,
-                     bool staleData, uint8_t apiFailCount) {
+                     bool staleData, uint8_t apiFailCount,
+                     uint16_t batteryRaw) {
     renderClockArea(hour, minute, second, wday, month, mday,
                     onUSBPower, hasTime, staleData, apiFailCount,
-                    currentPage, numPages);
+                    currentPage, numPages, batteryRaw);
     renderInfoStrip(obs, trendIndoor, trendOutdoor);
 }
+

@@ -43,6 +43,9 @@ RTC_DATA_ATTR uint8_t clockMday = 0;
 RTC_DATA_ATTR float prevTempOutdoorC = -999;
 RTC_DATA_ATTR float prevTempIndoorC = -999;
 
+static void fetchData();
+static void renderAndRefresh(bool fullRefresh);
+
 static uint8_t pressedButton = 0;
 
 static bool isButtonWake() {
@@ -57,42 +60,64 @@ static uint8_t getPressedButton() {
     return 0;
 }
 
+static uint8_t readI2CReg(uint8_t addr, uint8_t reg) {
+    Wire.beginTransmission(addr);
+    Wire.write(reg);
+    if (Wire.endTransmission() != 0) return 0xFF;
+    Wire.requestFrom(addr, (uint8_t)1);
+    return Wire.available() ? Wire.read() : 0xFF;
+}
+
+static void writeI2CReg(uint8_t addr, uint8_t reg, uint8_t val) {
+    Wire.beginTransmission(addr);
+    Wire.write(reg);
+    Wire.write(val);
+    Wire.endTransmission();
+}
+
 static void readBattery() {
-    // Read charge status from SY6974B over I2C (addr 0x6A, reg 0x08)
-    Wire.begin(39, 40);  // SDA=GPIO39, SCL=GPIO40
+    Wire.begin(39, 40);
 
-    Wire.beginTransmission(0x6B);
-    Wire.write(0x08);
-    uint8_t err = Wire.endTransmission();
+    uint8_t sysStatus = readI2CReg(0x6B, 0x08);
 
-    if (err != 0) {
-        Serial1.printf("Battery: SY6974B I2C error %d — defaulting USB=no\n", err);
+    if (sysStatus == 0xFF) {
+        Serial1.println("Battery: SY6974B I2C error — defaulting USB=no");
         onUSBPower = false;
         Wire.end();
         return;
     }
 
-    Wire.requestFrom((uint8_t)0x6B, (uint8_t)1);
-    if (Wire.available()) {
-        uint8_t sysStatus = Wire.read();
-        uint8_t vbusStat = (sysStatus >> 5) & 0x07;
-        uint8_t chrgStat = (sysStatus >> 3) & 0x03;
+    uint8_t vbusStat = (sysStatus >> 5) & 0x07;
+    uint8_t chrgStat = (sysStatus >> 3) & 0x03;
+    bool pgStat = (sysStatus >> 2) & 0x01;
+    bool vsysStat = sysStatus & 0x01;
 
-        onUSBPower = (vbusStat != 0);
+    onUSBPower = (vbusStat != 0);
 
-        static const char* vbusNames[] = {"none", "USB SDP", "USB CDP", "DCP", "HVDCP", "unknown adapter", "non-std", "OTG"};
-        static const char* chrgNames[] = {"not charging", "pre-charge", "fast charge", "done"};
-
-        Serial1.printf("Battery: VBUS=%s(%d) charge=%s(%d) USB=%s [reg=0x%02X]\n",
-                       vbusNames[vbusStat], vbusStat,
-                       chrgNames[chrgStat], chrgStat,
-                       onUSBPower ? "yes" : "no", sysStatus);
+    // Encode charge state into lastBatteryRaw for the icon renderer:
+    // 0 = no USB, unknown battery (use VSYS_STAT as low battery hint)
+    // 1 = charging (pre-charge or fast charge)
+    // 2 = charge done (full)
+    // 3 = on battery, VSYS okay
+    // 4 = on battery, VSYS low (VBAT < VSYSMIN)
+    if (onUSBPower) {
+        if (chrgStat == 3) lastBatteryRaw = 2;       // charge done = full
+        else if (chrgStat > 0) lastBatteryRaw = 1;   // charging
+        else lastBatteryRaw = 2;                       // USB but not charging = full
     } else {
-        Serial1.println("Battery: SY6974B no data — defaulting USB=no");
-        onUSBPower = false;
+        lastBatteryRaw = vsysStat ? 4 : 3;            // VSYS_STAT: 1 = low battery
     }
 
-    // Also read VBAT ADC for future battery level display
+    static const char* vbusNames[] = {"none", "USB SDP", "USB CDP", "DCP", "HVDCP", "unknown adapter", "non-std", "OTG"};
+    static const char* chrgNames[] = {"not charging", "pre-charge", "fast charge", "done"};
+
+    Serial1.printf("Battery: VBUS=%s(%d) charge=%s(%d) PG=%d VSYS=%d USB=%s [reg=0x%02X]\n",
+                   vbusNames[vbusStat], vbusStat,
+                   chrgNames[chrgStat], chrgStat,
+                   pgStat, vsysStat,
+                   onUSBPower ? "yes" : "no", sysStatus);
+
+    // Read battery voltage via ESP32 ADC (10k/10k divider, GPIO1 via TPS22916 load switch)
     pinMode(PIN_VBAT_EN, OUTPUT);
     pinMode(PIN_VBAT_ADC, INPUT);
     analogReadResolution(12);
@@ -106,9 +131,8 @@ static void readBattery() {
     }
     lastBatteryRaw = sum / 8;
     digitalWrite(PIN_VBAT_EN, LOW);
-    float voltage = lastBatteryRaw * 3.3f / 4095.0f;
-    Serial1.printf("Battery: ADC=%d (%.3fV divider, ~%.2fV bat)\n",
-                   lastBatteryRaw, voltage, voltage * 2.0f);
+    float voltage = lastBatteryRaw * 3.3f / 4095.0f * 2.0f;
+    Serial1.printf("Battery: ADC=%d (~%.2fV)\n", lastBatteryRaw, voltage);
 
     Wire.end();
 }
@@ -149,17 +173,125 @@ static void goToSleep() {
     btStop();
     Serial1.flush();
 
-    uint64_t wakeInterval = CLOCK_WAKE_INTERVAL_US;
-    if (currentPage == PAGE_CLOCK && onUSBPower) {
-        wakeInterval = CLOCK_WAKE_FAST_US;
-    }
-    esp_sleep_enable_timer_wakeup(wakeInterval);
-    Serial1.printf("Sleep: %llu us (page=%d usb=%d)\n", wakeInterval, currentPage, onUSBPower);
+    esp_sleep_enable_timer_wakeup(CLOCK_WAKE_INTERVAL_US);
 
     uint64_t buttonMask = (1ULL << PIN_BTN_LEFT) | (1ULL << PIN_BTN_RIGHT) | (1ULL << PIN_BTN_SELECT);
     esp_sleep_enable_ext1_wakeup(buttonMask, ESP_EXT1_WAKEUP_ANY_LOW);
 
+    Serial1.printf("Sleep: 60s (page=%d usb=%d)\n", currentPage, onUSBPower);
     esp_deep_sleep_start();
+}
+
+static uint8_t pollButton() {
+    if (digitalRead(PIN_BTN_LEFT) == LOW) return PIN_BTN_LEFT;
+    if (digitalRead(PIN_BTN_RIGHT) == LOW) return PIN_BTN_RIGHT;
+    if (digitalRead(PIN_BTN_SELECT) == LOW) return PIN_BTN_SELECT;
+    return 0;
+}
+
+static bool checkUSBPower() {
+    Wire.begin(39, 40);
+    Wire.beginTransmission(0x6B);
+    Wire.write(0x08);
+    if (Wire.endTransmission() != 0) {
+        Wire.end();
+        return false;
+    }
+    Wire.requestFrom((uint8_t)0x6B, (uint8_t)1);
+    bool usb = false;
+    if (Wire.available()) {
+        uint8_t reg = Wire.read();
+        usb = ((reg >> 5) & 0x07) != 0;
+    }
+    Wire.end();
+    return usb;
+}
+
+static void readClockFields() {
+    clockInitWithSeconds(&clockHour, &clockMin, &clockSec);
+    struct tm ti;
+    if (getLocalTime(&ti, 100)) {
+        clockWday = ti.tm_wday;
+        clockMonth = ti.tm_mon;
+        clockMday = ti.tm_mday;
+    }
+}
+
+static void handleTickButton(uint8_t btn) {
+    if (btn == PIN_BTN_LEFT) {
+        currentPage = (currentPage == 0) ? (NUM_PAGES - 1) : (currentPage - 1);
+        Serial1.printf("Left: page %d\n", currentPage);
+    } else if (btn == PIN_BTN_RIGHT) {
+        currentPage = (currentPage + 1) % NUM_PAGES;
+        Serial1.printf("Right: page %d\n", currentPage);
+    } else if (btn == PIN_BTN_SELECT) {
+        Serial1.println("Select: data fetch + full refresh");
+        lastHourlyFetch = 0;
+        fetchData();
+    }
+    readClockFields();
+    renderAndRefresh(btn == PIN_BTN_SELECT);
+    while (pollButton() != 0) delay(10);
+}
+
+static void clockTickLoop() {
+    Serial1.println("Entering clock tick loop (USB mode)");
+    uint8_t lastSec = clockSec;
+    uint32_t lastUSBCheckMs = millis();
+
+    uint8_t lastMin = clockMin;
+
+    while (true) {
+        // Poll until minute changes or button pressed
+        while (true) {
+            uint8_t btn = pollButton();
+            if (btn != 0) {
+                delay(50);
+                if (pollButton() == btn) {
+                    handleTickButton(btn);
+                    if (currentPage != PAGE_CLOCK) {
+                        Serial1.println("Exiting tick loop: page changed");
+                        return;
+                    }
+                    lastMin = clockMin;
+                }
+                continue;
+            }
+
+            clockInitWithSeconds(&clockHour, &clockMin, &clockSec);
+            if (clockMin != lastMin) break;
+            delay(100);  // 100ms poll is fine for minute-level updates
+        }
+        lastMin = clockMin;
+
+        readClockFields();
+
+        // Data fetch check
+        uint32_t now = getEpochTime();
+        if (now > 1000000000 && (now - lastDataEpoch) >= DATA_WAKE_INTERVAL_S) {
+            Serial1.println("Tick loop: data fetch");
+            fetchData();
+        }
+
+        // Full refresh check
+        bool fullRefresh = false;
+        if (now > 1000000000 && lastFullRefresh > 0 &&
+            (now - lastFullRefresh) >= FULL_REFRESH_INTERVAL_S) {
+            fullRefresh = true;
+        }
+
+        renderAndRefresh(fullRefresh);
+
+        // USB check every 30 seconds
+        if ((millis() - lastUSBCheckMs) >= 30000) {
+            lastUSBCheckMs = millis();
+            if (!checkUSBPower()) {
+                Serial1.println("Exiting tick loop: USB disconnected");
+                onUSBPower = false;
+                return;
+            }
+        }
+    }
 }
 
 static void renderAndRefresh(bool fullRefresh) {
@@ -177,9 +309,6 @@ static void renderAndRefresh(bool fullRefresh) {
                  (now - lastDataEpoch) > STALE_DATA_THRESHOLD_S);
 
     if (currentPage == PAGE_DASHBOARD) {
-        char updatedAgo[32];
-        formatUpdatedAgo(lastDataEpoch, now, updatedAgo, sizeof(updatedAgo));
-
         PressureHistory displayHistory = cachedHistory;
         convertPressureHistory(displayHistory);
 
@@ -188,7 +317,8 @@ static void renderAndRefresh(bool fullRefresh) {
         if (apiFailCount >= 3 && !hasData) {
             renderPlaceholderDashboard(clockHour, clockMin, hasTime, "(offline)");
         } else {
-            renderHeader(clockHour, clockMin, hasTime, updatedAgo);
+            renderHeader(clockHour, clockMin, hasTime, stale,
+                         onUSBPower, lastBatteryRaw, apiFailCount);
             renderAllZoneBorders();
             if (hasData) {
                 renderHero(cachedObs);
@@ -206,7 +336,7 @@ static void renderAndRefresh(bool fullRefresh) {
                         onUSBPower, hasTime, cachedObs,
                         trendIndoor, trendOutdoor,
                         currentPage, NUM_PAGES,
-                        stale, apiFailCount);
+                        stale, apiFailCount, lastBatteryRaw);
     }
 
     if (needsBaseline) {
@@ -300,8 +430,9 @@ void setup() {
 
     bootCount++;
     pressedButton = getPressedButton();
-    Serial1.printf("\n=== Boot #%u | page %d | btn %d | baseline %d ===\n",
-                   bootCount, currentPage, pressedButton, displayBaselineSet);
+    Serial1.printf("\n=== Boot #%u | page %d | btn %d | baseline %d | lastBat=%dmV usb=%d ===\n",
+                   bootCount, currentPage, pressedButton, displayBaselineSet,
+                   lastBatteryRaw, onUSBPower);
 
     bool fullRefresh = false;
     bool needsFetch = false;
@@ -345,6 +476,11 @@ void setup() {
     }
 
     renderAndRefresh(fullRefresh);
+
+    if (currentPage == PAGE_CLOCK && onUSBPower) {
+        clockTickLoop();
+        // Fell through — page changed or USB disconnected
+    }
 
     goToSleep();
 }

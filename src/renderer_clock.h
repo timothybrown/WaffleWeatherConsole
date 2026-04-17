@@ -10,6 +10,7 @@ void renderClockPage(uint8_t hour, uint8_t minute, uint8_t second,
                      const WeatherObservation& obs,
                      int8_t trendIndoor, int8_t trendOutdoor,
                      uint8_t currentPage, uint8_t numPages,
-                     bool staleData, uint8_t apiFailCount);
+                     bool staleData, uint8_t apiFailCount,
+                     uint16_t batteryRaw);
 
 #endif
