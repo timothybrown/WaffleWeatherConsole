@@ -77,3 +77,25 @@ void formatUpdatedAgo(uint32_t observationEpoch, uint32_t nowEpoch, char* buf, s
         snprintf(buf, bufLen, "Updated %dh ago", diff / 3600);
     }
 }
+
+void formatDate(uint8_t wday, uint8_t month, uint8_t day, char* buf, size_t bufLen) {
+    static const char* days[] = {"Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"};
+    static const char* months[] = {"January","February","March","April","May","June",
+                                   "July","August","September","October","November","December"};
+    if (wday > 6) wday = 0;
+    if (month > 11) month = 0;
+    snprintf(buf, bufLen, "%s, %s %d", days[wday], months[month], day);
+}
+
+bool clockInitWithSeconds(uint8_t* hour, uint8_t* minute, uint8_t* second) {
+#ifndef NATIVE_TEST
+    struct tm timeinfo;
+    if (getLocalTime(&timeinfo, 100)) {
+        *hour = timeinfo.tm_hour;
+        *minute = timeinfo.tm_min;
+        *second = timeinfo.tm_sec;
+        return true;
+    }
+#endif
+    return false;
+}
