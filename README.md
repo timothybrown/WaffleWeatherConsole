@@ -89,9 +89,9 @@ pio device monitor
 
 | Button | Action |
 |--------|--------|
-| Left | Partial refresh (clock tick, no data fetch) |
-| Right | Data fetch + partial refresh |
-| Select | Data fetch + full refresh (clears ghosting) |
+| Left | Previous page |
+| Right | Next page |
+| Select | Data fetch + full refresh |
 
 ## Running Tests
 

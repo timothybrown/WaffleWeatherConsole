@@ -14,8 +14,6 @@
 
 // --- RTC Memory (survives deep sleep) ---
 RTC_DATA_ATTR uint32_t bootCount = 0;
-RTC_DATA_ATTR uint8_t wakeCounter = 0;
-RTC_DATA_ATTR uint8_t dataWakeCounter = 0;
 RTC_DATA_ATTR uint8_t clockHour = 0;
 RTC_DATA_ATTR uint8_t clockMin = 0;
 RTC_DATA_ATTR uint32_t lastNtpSync = 0;

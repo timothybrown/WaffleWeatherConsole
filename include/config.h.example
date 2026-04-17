@@ -53,10 +53,6 @@
 #define STALE_DATA_THRESHOLD_S      600                     // 10 minutes
 #define TREND_THRESHOLD_C           0.2f                    // °C delta for trend arrows
 
-// --- Legacy (still used in main.cpp, remove after Task 6) ---
-#define DATA_WAKE_EVERY_N       5
-#define FULL_REFRESH_EVERY_N    12
-
 // --- Units ---
 #define DEFAULT_IMPERIAL true
 
