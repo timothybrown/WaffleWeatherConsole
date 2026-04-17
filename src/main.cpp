@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <Wire.h>
 #include <WiFi.h>
 #include <ESPmDNS.h>
 #include "config.h"
@@ -57,13 +58,59 @@ static uint8_t getPressedButton() {
 }
 
 static void readBattery() {
+    // Read charge status from SY6974B over I2C (addr 0x6A, reg 0x08)
+    Wire.begin(39, 40);  // SDA=GPIO39, SCL=GPIO40
+
+    Wire.beginTransmission(0x6B);
+    Wire.write(0x08);
+    uint8_t err = Wire.endTransmission();
+
+    if (err != 0) {
+        Serial1.printf("Battery: SY6974B I2C error %d — defaulting USB=no\n", err);
+        onUSBPower = false;
+        Wire.end();
+        return;
+    }
+
+    Wire.requestFrom((uint8_t)0x6B, (uint8_t)1);
+    if (Wire.available()) {
+        uint8_t sysStatus = Wire.read();
+        uint8_t vbusStat = (sysStatus >> 5) & 0x07;
+        uint8_t chrgStat = (sysStatus >> 3) & 0x03;
+
+        onUSBPower = (vbusStat != 0);
+
+        static const char* vbusNames[] = {"none", "USB SDP", "USB CDP", "DCP", "HVDCP", "unknown adapter", "non-std", "OTG"};
+        static const char* chrgNames[] = {"not charging", "pre-charge", "fast charge", "done"};
+
+        Serial1.printf("Battery: VBUS=%s(%d) charge=%s(%d) USB=%s [reg=0x%02X]\n",
+                       vbusNames[vbusStat], vbusStat,
+                       chrgNames[chrgStat], chrgStat,
+                       onUSBPower ? "yes" : "no", sysStatus);
+    } else {
+        Serial1.println("Battery: SY6974B no data — defaulting USB=no");
+        onUSBPower = false;
+    }
+
+    // Also read VBAT ADC for future battery level display
     pinMode(PIN_VBAT_EN, OUTPUT);
+    pinMode(PIN_VBAT_ADC, INPUT);
+    analogReadResolution(12);
+    analogSetPinAttenuation(PIN_VBAT_ADC, ADC_11db);
     digitalWrite(PIN_VBAT_EN, HIGH);
-    delayMicroseconds(100);
-    lastBatteryRaw = analogRead(PIN_VBAT_ADC);
+    delayMicroseconds(500);
+    uint32_t sum = 0;
+    for (int i = 0; i < 8; i++) {
+        sum += analogRead(PIN_VBAT_ADC);
+        delayMicroseconds(100);
+    }
+    lastBatteryRaw = sum / 8;
     digitalWrite(PIN_VBAT_EN, LOW);
-    onUSBPower = (lastBatteryRaw > USB_VOLTAGE_THRESHOLD);
-    Serial1.printf("Battery: ADC=%d USB=%s\n", lastBatteryRaw, onUSBPower ? "yes" : "no");
+    float voltage = lastBatteryRaw * 3.3f / 4095.0f;
+    Serial1.printf("Battery: ADC=%d (%.3fV divider, ~%.2fV bat)\n",
+                   lastBatteryRaw, voltage, voltage * 2.0f);
+
+    Wire.end();
 }
 
 static void computeTrends(const WeatherObservation& newObs) {

@@ -101,86 +101,104 @@ static void renderClockArea(uint8_t hour, uint8_t minute, uint8_t second,
     drawWifiIcon(iconX, iconY, apiFailCount < 3);
 
     // --- Time display ---
-    if (!hasTime) {
-        display.setFont(&Outfit_Bold72pt7b);
-        drawCenteredText("--:--", 0, CLOCK_AREA_H / 2 + 30, SCREEN_W);
-    } else {
-        // Format 12-hour time
-        uint8_t displayHour = hour % 12;
-        if (displayHour == 0) displayHour = 12;
-        bool isPM = hour >= 12;
+    uint8_t displayHour = hour % 12;
+    if (displayHour == 0) displayHour = 12;
+    bool isPM = hour >= 12;
 
-        char hmBuf[8];
+    char hmBuf[8];
+    if (hasTime)
         snprintf(hmBuf, sizeof(hmBuf), "%d:%02d", displayHour, minute);
+    else
+        snprintf(hmBuf, sizeof(hmBuf), "--:--");
 
-        if (onUSBPower) {
-            // USB mode: HH:MM (72pt) + seconds (24pt) + AM/PM (14pt) stacked right
+    // Target zone: status icons at top (~30px), date+dots at bottom (~50px)
+    int16_t timeZoneTop = 30;
+    int16_t timeZoneBot = CLOCK_AREA_H - 50;
+    int16_t timeZoneCenterY = (timeZoneTop + timeZoneBot) / 2;
 
-            char secBuf[4];
-            snprintf(secBuf, sizeof(secBuf), "%02d", second);
-            const char* ampm = isPM ? "PM" : "AM";
+    // Pick font — try 72pt, fall back to 28pt if too tall
+    const GFXfont* timeFont = &Outfit_Bold72pt7b;
+    display.setFont(timeFont);
+    int16_t x1, y1;
+    uint16_t hmW, hmH;
+    display.getTextBounds(hmBuf, 0, 0, &x1, &y1, &hmW, &hmH);
 
-            // Measure main time
-            display.setFont(&Outfit_Bold72pt7b);
-            int16_t x1, y1;
-            uint16_t hmW, hmH;
-            display.getTextBounds(hmBuf, 0, 0, &x1, &y1, &hmW, &hmH);
+    int16_t maxTimeH = timeZoneBot - timeZoneTop;
+    if ((int16_t)hmH > maxTimeH) {
+        timeFont = &Outfit_Bold28pt7b;
+        display.setFont(timeFont);
+        display.getTextBounds(hmBuf, 0, 0, &x1, &y1, &hmW, &hmH);
+    }
 
-            // Measure seconds
-            display.setFont(&Outfit_Light24pt7b);
-            int16_t sx1, sy1;
-            uint16_t secW, secH;
-            display.getTextBounds(secBuf, 0, 0, &sx1, &sy1, &secW, &secH);
+    Serial1.printf("Clock: hmW=%d hmH=%d y1=%d maxH=%d font=%s\n",
+                   hmW, hmH, y1, maxTimeH, timeFont == &Outfit_Bold72pt7b ? "72pt" : "28pt");
 
-            // Measure AM/PM
+    // Baseline: center the bounding box vertically in the time zone
+    // Text top = baseY + y1, text bottom = baseY + y1 + hmH
+    // Center: baseY + y1 + hmH/2 = timeZoneCenterY
+    int16_t baseY = timeZoneCenterY - y1 - (int16_t)(hmH / 2);
+
+    if (onUSBPower && hasTime) {
+        // USB mode: HH:MM + seconds + AM/PM stacked to the right
+        char secBuf[4];
+        snprintf(secBuf, sizeof(secBuf), "%02d", second);
+        const char* ampm = isPM ? "PM" : "AM";
+
+        display.setFont(&Outfit_Light24pt7b);
+        int16_t sx1, sy1;
+        uint16_t secW, secH;
+        display.getTextBounds(secBuf, 0, 0, &sx1, &sy1, &secW, &secH);
+
+        display.setFont(&Outfit_Medium14pt7b);
+        int16_t ax1, ay1;
+        uint16_t ampmW, ampmH;
+        display.getTextBounds(ampm, 0, 0, &ax1, &ay1, &ampmW, &ampmH);
+
+        int16_t stackW = secW > ampmW ? secW : ampmW;
+        int16_t gap = 8;
+        int16_t totalW = (int16_t)hmW + gap + stackW;
+        int16_t startX = (SCREEN_W - totalW) / 2;
+
+        // Draw HH:MM
+        display.setFont(timeFont);
+        display.setCursor(startX, baseY);
+        display.print(hmBuf);
+
+        // Seconds — aligned to top of HH:MM
+        int16_t stackX = startX + (int16_t)hmW + gap;
+        int16_t hmTop = baseY + y1;
+        display.setFont(&Outfit_Light24pt7b);
+        display.setCursor(stackX, hmTop - sy1);
+        display.print(secBuf);
+
+        // AM/PM — below seconds
+        display.setFont(&Outfit_Medium14pt7b);
+        display.setCursor(stackX, hmTop - sy1 + (int16_t)secH + 6 - ay1);
+        display.print(ampm);
+    } else {
+        // Battery mode (or no time): HH:MM centered, AM/PM to the right
+        const char* ampm = (hasTime && isPM) ? "PM" : (hasTime ? "AM" : "");
+
+        if (ampm[0]) {
             display.setFont(&Outfit_Medium14pt7b);
             int16_t ax1, ay1;
             uint16_t ampmW, ampmH;
             display.getTextBounds(ampm, 0, 0, &ax1, &ay1, &ampmW, &ampmH);
 
-            // Right-side stack width is the wider of seconds and AM/PM
-            int16_t stackW = secW > ampmW ? secW : ampmW;
             int16_t gap = 8;
-            int16_t totalW = hmW + gap + stackW;
+            int16_t totalW = (int16_t)hmW + gap + (int16_t)ampmW;
             int16_t startX = (SCREEN_W - totalW) / 2;
 
-            // Baseline Y for the big time — vertically center in clock area
-            int16_t baseY = CLOCK_AREA_H / 2 + (int16_t)(hmH / 2) - 10;
-
-            // Draw HH:MM
-            display.setFont(&Outfit_Bold72pt7b);
+            display.setFont(timeFont);
             display.setCursor(startX, baseY);
             display.print(hmBuf);
 
-            // Seconds — top-aligned with HH:MM top
-            int16_t stackX = startX + hmW + gap;
-            display.setFont(&Outfit_Light24pt7b);
-            display.setCursor(stackX, baseY - (int16_t)(hmH) + secH + 4);
-            display.print(secBuf);
-
-            // AM/PM — below seconds
             display.setFont(&Outfit_Medium14pt7b);
-            display.setCursor(stackX, baseY);
+            display.setCursor(startX + (int16_t)hmW + gap, baseY);
             display.print(ampm);
         } else {
-            // Battery mode: HH:MM PM in one line (try 96pt, fall back to 72pt)
-            const char* ampm = isPM ? "PM" : "AM";
-            char fullBuf[16];
-            snprintf(fullBuf, sizeof(fullBuf), "%s %s", hmBuf, ampm);
-
-            display.setFont(&Outfit_Bold96pt7b);
-            int16_t x1, y1;
-            uint16_t tw, th;
-            display.getTextBounds(fullBuf, 0, 0, &x1, &y1, &tw, &th);
-
-            if (tw > SCREEN_W - 40) {
-                // Fall back to 72pt
-                display.setFont(&Outfit_Bold72pt7b);
-                display.getTextBounds(fullBuf, 0, 0, &x1, &y1, &tw, &th);
-            }
-
-            int16_t baseY = CLOCK_AREA_H / 2 + (int16_t)(th / 2) - 10;
-            drawCenteredText(fullBuf, 0, baseY, SCREEN_W);
+            display.setFont(timeFont);
+            drawCenteredText(hmBuf, 0, baseY, SCREEN_W);
         }
     }
 
@@ -276,9 +294,48 @@ static void renderInfoStrip(const WeatherObservation& obs,
         int16_t iconY = CLOCK_INFO_Y + 20;
         drawWeatherIcon(iconX, iconY, icon);
 
-        // Forecast text below icon
+        // Forecast text below icon — word-wrap to fit column width
         display.setFont(&Outfit_Regular11pt7b);
-        drawCenteredText(forecast, CLOCK_COL2_X, CLOCK_INFO_Y + 110, CLOCK_COL_W);
+        int16_t maxW = CLOCK_COL_W - 16;  // 8px padding each side
+        int16_t textY = CLOCK_INFO_Y + 108;
+        int16_t lineH = 18;
+
+        // Check if it fits on one line
+        int16_t x1, y1;
+        uint16_t tw, th;
+        display.getTextBounds(forecast, 0, 0, &x1, &y1, &tw, &th);
+
+        if ((int16_t)tw <= maxW) {
+            drawCenteredText(forecast, CLOCK_COL2_X, textY, CLOCK_COL_W);
+        } else {
+            // Word-wrap: find the last space that fits on line 1
+            char line1[64];
+            strncpy(line1, forecast, sizeof(line1) - 1);
+            line1[sizeof(line1) - 1] = '\0';
+
+            int16_t splitAt = -1;
+            for (int16_t i = strlen(line1) - 1; i > 0; i--) {
+                if (line1[i] == ' ' || line1[i] == ',') {
+                    line1[i] = '\0';
+                    display.getTextBounds(line1, 0, 0, &x1, &y1, &tw, &th);
+                    if ((int16_t)tw <= maxW) {
+                        splitAt = i;
+                        break;
+                    }
+                    line1[i] = forecast[i];
+                }
+            }
+
+            if (splitAt > 0) {
+                line1[splitAt] = '\0';
+                const char* line2 = forecast + splitAt + 1;
+                while (*line2 == ' ') line2++;
+                drawCenteredText(line1, CLOCK_COL2_X, textY, CLOCK_COL_W);
+                drawCenteredText(line2, CLOCK_COL2_X, textY + lineH, CLOCK_COL_W);
+            } else {
+                drawCenteredText(forecast, CLOCK_COL2_X, textY, CLOCK_COL_W);
+            }
+        }
     } else {
         display.setFont(&Outfit_Bold28pt7b);
         drawCenteredText("--", CLOCK_COL2_X, tempY, CLOCK_COL_W);
