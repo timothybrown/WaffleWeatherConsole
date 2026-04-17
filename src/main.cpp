@@ -40,8 +40,8 @@ static bool isButtonWake() {
 static uint8_t getPressedButton() {
     if (!isButtonWake()) return 0;
     if (digitalRead(PIN_BTN_LEFT) == LOW) return PIN_BTN_LEFT;
-    if (digitalRead(PIN_BTN_MIDDLE) == LOW) return PIN_BTN_MIDDLE;
     if (digitalRead(PIN_BTN_RIGHT) == LOW) return PIN_BTN_RIGHT;
+    if (digitalRead(PIN_BTN_SELECT) == LOW) return PIN_BTN_SELECT;
     return 0;
 }
 
@@ -57,7 +57,7 @@ static void goToSleep() {
 
     esp_sleep_enable_timer_wakeup(CLOCK_WAKE_INTERVAL_US);
 
-    uint64_t buttonMask = (1ULL << PIN_BTN_LEFT) | (1ULL << PIN_BTN_MIDDLE) | (1ULL << PIN_BTN_RIGHT);
+    uint64_t buttonMask = (1ULL << PIN_BTN_LEFT) | (1ULL << PIN_BTN_RIGHT) | (1ULL << PIN_BTN_SELECT);
     esp_sleep_enable_ext1_wakeup(buttonMask, ESP_EXT1_WAKEUP_ANY_LOW);
 
     esp_deep_sleep_start();
@@ -188,8 +188,8 @@ void setup() {
     delay(50);
 
     pinMode(PIN_BTN_LEFT, INPUT_PULLUP);
-    pinMode(PIN_BTN_MIDDLE, INPUT_PULLUP);
     pinMode(PIN_BTN_RIGHT, INPUT_PULLUP);
+    pinMode(PIN_BTN_SELECT, INPUT_PULLUP);
 
     tzInit();
 
@@ -202,11 +202,11 @@ void setup() {
 
     if (pressedButton == PIN_BTN_LEFT) {
         Serial1.println("Left: refresh");
-    } else if (pressedButton == PIN_BTN_MIDDLE) {
-        Serial1.println("Middle: data fetch (5min)");
-        fetchData();
     } else if (pressedButton == PIN_BTN_RIGHT) {
-        Serial1.println("Right: full refresh + hourly fetch (1hr)");
+        Serial1.println("Right: data fetch (5min)");
+        fetchData();
+    } else if (pressedButton == PIN_BTN_SELECT) {
+        Serial1.println("Select: full refresh + hourly fetch (1hr)");
         lastHourlyFetch = 0;
         fetchData();
         fullRefresh = true;

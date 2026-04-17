@@ -43,7 +43,7 @@ The device spends ~97% of its time in deep sleep:
 | Display | 7.5" GDEY075T7, 800x480, monochrome e-ink (UC8179 driver) |
 | MCU | ESP32-S3 (240MHz, 320KB RAM, 8MB Flash, 8MB PSRAM) |
 | Battery | 2,000 mAh Li-Po (~3 month standby) |
-| Buttons | Left (GPIO5), Middle (GPIO4), Right (GPIO3) |
+| Buttons | Left (GPIO5), Right (GPIO4), Select (GPIO3) |
 | Serial | USB via Serial1 (GPIO44 RX, GPIO43 TX) |
 | ePaper SPI | SCK=7, MOSI=9, CS=10, DC=11, RST=12, BUSY=13 |
 
@@ -90,8 +90,8 @@ pio device monitor
 | Button | Action |
 |--------|--------|
 | Left | Partial refresh (clock tick, no data fetch) |
-| Middle | Data fetch + partial refresh |
-| Right | Data fetch + full refresh (clears ghosting) |
+| Right | Data fetch + partial refresh |
+| Select | Data fetch + full refresh (clears ghosting) |
 
 ## Running Tests
 
@@ -158,7 +158,7 @@ HTTPClient, WiFi, and ESPmDNS are built into the ESP32 Arduino framework.
 
 ## Future
 
-- Multi-page navigation via left/right buttons (UV/solar, lightning, indoor detail, historical charts)
+- Multi-page navigation via left/right buttons, select to confirm (UV/solar, lightning, indoor detail, historical charts)
 - Buzzer alerts for NWS severe weather warnings
 - External RTC (CR1220) for more precise wake timing
 - microSD logging for offline data capture
