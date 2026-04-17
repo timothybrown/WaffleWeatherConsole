@@ -9,6 +9,7 @@ struct WeatherObservation {
     float feels_like;
     float dewpoint;
     float humidity_outdoor;
+    float humidity_indoor;
     float pressure_rel;
     float wind_speed;
     float wind_gust;

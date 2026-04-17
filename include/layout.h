@@ -37,4 +37,14 @@
 #define ZONE_RAIN_W 246
 #define ZONE_RAIN_H 278
 
+// --- Clock Page ---
+#define CLOCK_AREA_Y    0
+#define CLOCK_AREA_H    278       // ~58% of 480
+#define CLOCK_INFO_Y    278
+#define CLOCK_INFO_H    202       // remaining 42%
+#define CLOCK_COL_W     266       // 800 / 3 ≈ 266
+#define CLOCK_COL1_X    0
+#define CLOCK_COL2_X    266
+#define CLOCK_COL3_X    532
+
 #endif
