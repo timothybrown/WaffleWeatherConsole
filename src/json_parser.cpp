@@ -18,6 +18,7 @@ static bool parseObservation(const char* json, WeatherObservation& obs) {
     obs.feels_like = safeFloat(doc["feels_like"], -999);
     obs.dewpoint = safeFloat(doc["dewpoint"], -999);
     obs.humidity_outdoor = safeFloat(doc["humidity_outdoor"], -999);
+    obs.humidity_indoor = safeFloat(doc["humidity_indoor"], -999);
     obs.pressure_rel = safeFloat(doc["pressure_rel"], -999);
     obs.wind_speed = safeFloat(doc["wind_speed"], -999);
     obs.wind_gust = safeFloat(doc["wind_gust"], -999);

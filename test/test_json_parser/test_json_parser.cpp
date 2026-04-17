@@ -8,6 +8,7 @@ static const char* LATEST_JSON = R"({
     "dewpoint": 15.2,
     "feels_like": 22.1,
     "humidity_outdoor": 65.0,
+    "humidity_indoor": 54.0,
     "pressure_rel": 1015.5,
     "wind_speed": 8.5,
     "wind_gust": 12.3,
@@ -84,6 +85,19 @@ void test_parse_daily_high_low_null() {
     TEST_ASSERT_FALSE(parseDailyHighLow(json, high, low));
 }
 
+void test_parse_latest_humidity_indoor() {
+    WeatherObservation obs = {};
+    TEST_ASSERT_TRUE(parseLatestObservation(LATEST_JSON, obs));
+    TEST_ASSERT_FLOAT_WITHIN(0.01, 54.0, obs.humidity_indoor);
+}
+
+void test_parse_latest_humidity_indoor_null() {
+    const char* json = R"({"temp_outdoor": 20.0, "humidity_indoor": null})";
+    WeatherObservation obs = {};
+    TEST_ASSERT_TRUE(parseLatestObservation(json, obs));
+    TEST_ASSERT_FLOAT_WITHIN(0.01, -999.0, obs.humidity_indoor);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_parse_latest_basic_fields);
@@ -94,5 +108,7 @@ int main() {
     RUN_TEST(test_parse_daily_high_low);
     RUN_TEST(test_parse_daily_high_low_empty);
     RUN_TEST(test_parse_daily_high_low_null);
+    RUN_TEST(test_parse_latest_humidity_indoor);
+    RUN_TEST(test_parse_latest_humidity_indoor_null);
     return UNITY_END();
 }
