@@ -9,6 +9,7 @@
 #include "json_parser.h"
 #include "display.h"
 #include "renderer.h"
+#include "renderer_clock.h"
 #include "units.h"
 
 // --- RTC Memory (survives deep sleep) ---
@@ -30,6 +31,18 @@ RTC_DATA_ATTR bool displayBaselineSet = false;
 RTC_DATA_ATTR WeatherObservation cachedObs = {};
 RTC_DATA_ATTR PressureHistory cachedHistory = {};
 RTC_DATA_ATTR bool hasData = false;
+RTC_DATA_ATTR uint8_t currentPage = PAGE_DASHBOARD;
+RTC_DATA_ATTR bool onUSBPower = false;
+RTC_DATA_ATTR uint16_t lastBatteryRaw = 0;
+RTC_DATA_ATTR int8_t trendOutdoor = 0;
+RTC_DATA_ATTR int8_t trendIndoor = 0;
+RTC_DATA_ATTR uint32_t lastFullRefresh = 0;
+RTC_DATA_ATTR uint8_t clockSec = 0;
+RTC_DATA_ATTR uint8_t clockWday = 0;
+RTC_DATA_ATTR uint8_t clockMonth = 0;
+RTC_DATA_ATTR uint8_t clockMday = 0;
+RTC_DATA_ATTR float prevTempOutdoorC = -999;
+RTC_DATA_ATTR float prevTempIndoorC = -999;
 
 static uint8_t pressedButton = 0;
 
@@ -45,8 +58,44 @@ static uint8_t getPressedButton() {
     return 0;
 }
 
+static void readBattery() {
+    pinMode(PIN_VBAT_EN, OUTPUT);
+    digitalWrite(PIN_VBAT_EN, HIGH);
+    delayMicroseconds(100);
+    lastBatteryRaw = analogRead(PIN_VBAT_ADC);
+    digitalWrite(PIN_VBAT_EN, LOW);
+    onUSBPower = (lastBatteryRaw > USB_VOLTAGE_THRESHOLD);
+    Serial1.printf("Battery: ADC=%d USB=%s\n", lastBatteryRaw, onUSBPower ? "yes" : "no");
+}
+
+static void computeTrends(const WeatherObservation& newObs) {
+    if (prevTempOutdoorC > -998 && newObs.temp_outdoor > -998) {
+        float diff = newObs.temp_outdoor - prevTempOutdoorC;
+        if (diff > TREND_THRESHOLD_C) trendOutdoor = 1;
+        else if (diff < -TREND_THRESHOLD_C) trendOutdoor = -1;
+        else trendOutdoor = 0;
+    } else {
+        trendOutdoor = 0;
+    }
+
+    if (prevTempIndoorC > -998 && newObs.temp_indoor > -998) {
+        float diff = newObs.temp_indoor - prevTempIndoorC;
+        if (diff > TREND_THRESHOLD_C) trendIndoor = 1;
+        else if (diff < -TREND_THRESHOLD_C) trendIndoor = -1;
+        else trendIndoor = 0;
+    } else {
+        trendIndoor = 0;
+    }
+
+    prevTempOutdoorC = newObs.temp_outdoor;
+    prevTempIndoorC = newObs.temp_indoor;
+}
+
 static bool isDataWake() {
-    return isButtonWake() || (wakeCounter == 0);
+    if (isButtonWake()) return true;
+    uint32_t now = getEpochTime();
+    if (now < 1000000000) return true;
+    return (now - lastDataEpoch) >= DATA_WAKE_INTERVAL_S;
 }
 
 static void goToSleep() {
@@ -55,7 +104,12 @@ static void goToSleep() {
     btStop();
     Serial1.flush();
 
-    esp_sleep_enable_timer_wakeup(CLOCK_WAKE_INTERVAL_US);
+    uint64_t wakeInterval = CLOCK_WAKE_INTERVAL_US;
+    if (currentPage == PAGE_CLOCK && onUSBPower) {
+        wakeInterval = CLOCK_WAKE_FAST_US;
+    }
+    esp_sleep_enable_timer_wakeup(wakeInterval);
+    Serial1.printf("Sleep: %llu us (page=%d usb=%d)\n", wakeInterval, currentPage, onUSBPower);
 
     uint64_t buttonMask = (1ULL << PIN_BTN_LEFT) | (1ULL << PIN_BTN_RIGHT) | (1ULL << PIN_BTN_SELECT);
     esp_sleep_enable_ext1_wakeup(buttonMask, ESP_EXT1_WAKEUP_ANY_LOW);
@@ -65,61 +119,66 @@ static void goToSleep() {
 
 static void renderAndRefresh(bool fullRefresh) {
     uint32_t now = getEpochTime();
-    char updatedAgo[32];
-    formatUpdatedAgo(lastDataEpoch, now, updatedAgo, sizeof(updatedAgo));
 
-    PressureHistory displayHistory = cachedHistory;
-    convertPressureHistory(displayHistory);
-
-    // First boot or forced full: init(true) establishes both controller buffers
-    // Subsequent boots: init(false) preserves controller SRAM (using powerOff, not hibernate)
     bool needsBaseline = !displayBaselineSet || fullRefresh;
 
     displayInit(needsBaseline);
     display.setFullWindow();
-
     display.fillScreen(GxEPD_WHITE);
 
-    bool hasTime = lastNtpSync > 0;
+    if (currentPage >= NUM_PAGES) currentPage = 0;
 
-    if (apiFailCount >= 3 && !hasData) {
-        renderPlaceholderDashboard(clockHour, clockMin, hasTime,
-            apiFailCount >= 3 ? "(offline)" : "Updated --");
-    } else {
-        renderHeader(clockHour, clockMin, hasTime, updatedAgo);
-        renderAllZoneBorders();
-        if (hasData) {
-            renderHero(cachedObs);
-            renderWindCompass(cachedObs.wind_dir, cachedObs.wind_speed, cachedObs.wind_gust);
-            renderBarometer(cachedObs.pressure_rel, displayHistory, lastPrevPressure);
-            renderRain(cachedObs.rain_rate, cachedObs.rain_daily, cachedObs.rain_monthly);
+    bool stale = (lastDataEpoch > 0 && now > 0 &&
+                 (now - lastDataEpoch) > STALE_DATA_THRESHOLD_S);
 
-            // Stale data overlay if last fetch was >10 minutes ago
-            bool stale = (lastDataEpoch > 0 && now > 0 &&
-                         (now - lastDataEpoch) > STALE_DATA_THRESHOLD_S);
-            if (stale) {
-                renderStaleOverlay();
+    if (currentPage == PAGE_DASHBOARD) {
+        char updatedAgo[32];
+        formatUpdatedAgo(lastDataEpoch, now, updatedAgo, sizeof(updatedAgo));
+
+        PressureHistory displayHistory = cachedHistory;
+        convertPressureHistory(displayHistory);
+
+        bool hasTime = lastNtpSync > 0;
+
+        if (apiFailCount >= 3 && !hasData) {
+            renderPlaceholderDashboard(clockHour, clockMin, hasTime, "(offline)");
+        } else {
+            renderHeader(clockHour, clockMin, hasTime, updatedAgo);
+            renderAllZoneBorders();
+            if (hasData) {
+                renderHero(cachedObs);
+                renderWindCompass(cachedObs.wind_dir, cachedObs.wind_speed, cachedObs.wind_gust);
+                renderBarometer(cachedObs.pressure_rel, displayHistory, lastPrevPressure);
+                renderRain(cachedObs.rain_rate, cachedObs.rain_daily, cachedObs.rain_monthly);
+                if (stale) renderStaleOverlay();
             }
         }
+        renderPageDots(currentPage, NUM_PAGES, SCREEN_H - 10);
+    } else if (currentPage == PAGE_CLOCK) {
+        bool hasTime = lastNtpSync > 0;
+        renderClockPage(clockHour, clockMin, clockSec,
+                        clockWday, clockMonth, clockMday,
+                        onUSBPower, hasTime, cachedObs,
+                        trendIndoor, trendOutdoor,
+                        currentPage, NUM_PAGES,
+                        stale, apiFailCount);
     }
 
     if (needsBaseline) {
-        // display(false) with init(true): fills both controller buffers + one full refresh
-        // After this, N2OCP copies new→old, so partial diffs will be correct
         Serial1.println("Display: full refresh (establishing baseline)");
         display.display(false);
         displayBaselineSet = true;
+        lastFullRefresh = now;
     } else {
-        // display(true): partial differential refresh against preserved old buffer
         Serial1.println("Display: partial refresh");
         display.display(true);
     }
 
-    // powerOff instead of hibernate — preserves controller SRAM for partial refresh
     display.powerOff();
 }
 
 static void fetchData() {
+    readBattery();
     WiFi.setSleep(true);
     if (!wifiConnect(wifiBSSID, &wifiChannel)) {
         apiFailCount++;
@@ -168,6 +227,7 @@ static void fetchData() {
 
         lastPrevPressure = hasData ? cachedObs.pressure_rel : -999;
 
+        computeTrends(obs);
         convertObservation(obs);
         cachedObs = obs;
         hasData = true;
@@ -195,35 +255,52 @@ void setup() {
 
     bootCount++;
     pressedButton = getPressedButton();
-    Serial1.printf("\n=== Boot #%u | wake %d | btn %d | baseline %d ===\n",
-                   bootCount, wakeCounter, pressedButton, displayBaselineSet);
+    Serial1.printf("\n=== Boot #%u | page %d | btn %d | baseline %d ===\n",
+                   bootCount, currentPage, pressedButton, displayBaselineSet);
 
     bool fullRefresh = false;
+    bool needsFetch = false;
 
     if (pressedButton == PIN_BTN_LEFT) {
-        Serial1.println("Left: refresh");
+        currentPage = (currentPage == 0) ? (NUM_PAGES - 1) : (currentPage - 1);
+        Serial1.printf("Left: page %d\n", currentPage);
+        fullRefresh = true;
     } else if (pressedButton == PIN_BTN_RIGHT) {
-        Serial1.println("Right: data fetch (5min)");
-        fetchData();
+        currentPage = (currentPage + 1) % NUM_PAGES;
+        Serial1.printf("Right: page %d\n", currentPage);
+        fullRefresh = true;
     } else if (pressedButton == PIN_BTN_SELECT) {
-        Serial1.println("Select: full refresh + hourly fetch (1hr)");
+        Serial1.println("Select: data fetch + full refresh");
         lastHourlyFetch = 0;
-        fetchData();
+        needsFetch = true;
         fullRefresh = true;
     } else if (isDataWake()) {
         Serial1.println("Timer: data wake");
-        fetchData();
-        fullRefresh = (dataWakeCounter % FULL_REFRESH_EVERY_N == 0);
-        dataWakeCounter++;
+        needsFetch = true;
+        uint32_t now = getEpochTime();
+        if (now > 1000000000 && lastFullRefresh > 0 &&
+            (now - lastFullRefresh) >= FULL_REFRESH_INTERVAL_S) {
+            fullRefresh = true;
+        }
     } else {
         Serial1.println("Timer: clock wake");
     }
 
-    clockInit(&clockHour, &clockMin);
+    if (needsFetch) {
+        fetchData();
+    }
+
+    if (clockInitWithSeconds(&clockHour, &clockMin, &clockSec)) {
+        struct tm timeinfo;
+        if (getLocalTime(&timeinfo, 100)) {
+            clockWday = timeinfo.tm_wday;
+            clockMonth = timeinfo.tm_mon;
+            clockMday = timeinfo.tm_mday;
+        }
+    }
 
     renderAndRefresh(fullRefresh);
 
-    wakeCounter = (wakeCounter + 1) % DATA_WAKE_EVERY_N;
     goToSleep();
 }
 
