@@ -1,5 +1,4 @@
 #include <Arduino.h>
-#include <Wire.h>
 #include <WiFi.h>
 #include <ESPmDNS.h>
 #include "config.h"
@@ -12,6 +11,7 @@
 #include "renderer.h"
 #include "renderer_clock.h"
 #include "units.h"
+#include "power.h"
 
 // --- RTC Memory (survives deep sleep) ---
 RTC_DATA_ATTR uint32_t bootCount = 0;
@@ -57,78 +57,6 @@ static uint8_t getPressedButton() {
     if (digitalRead(PIN_BTN_RIGHT) == LOW) return PIN_BTN_RIGHT;
     if (digitalRead(PIN_BTN_SELECT) == LOW) return PIN_BTN_SELECT;
     return 0;
-}
-
-static uint8_t readI2CReg(uint8_t addr, uint8_t reg) {
-    Wire.beginTransmission(addr);
-    Wire.write(reg);
-    if (Wire.endTransmission() != 0) return 0xFF;
-    Wire.requestFrom(addr, (uint8_t)1);
-    return Wire.available() ? Wire.read() : 0xFF;
-}
-
-static void writeI2CReg(uint8_t addr, uint8_t reg, uint8_t val) {
-    Wire.beginTransmission(addr);
-    Wire.write(reg);
-    Wire.write(val);
-    Wire.endTransmission();
-}
-
-static void readBattery() {
-    Wire.begin(39, 40);
-
-    uint8_t sysStatus = readI2CReg(0x6B, 0x08);
-
-    if (sysStatus == 0xFF) {
-        Serial1.println("Power: I2C error, USB=no");
-        onUSBPower = false;
-        Wire.end();
-        return;
-    }
-
-    uint8_t vbusStat = (sysStatus >> 5) & 0x07;
-    uint8_t chrgStat = (sysStatus >> 3) & 0x03;
-    bool vsysStat = sysStatus & 0x01;
-
-    onUSBPower = (vbusStat != 0);
-
-    // Encode charge state into lastBatteryRaw for the icon renderer:
-    // 0 = no USB, unknown battery (use VSYS_STAT as low battery hint)
-    // 1 = charging (pre-charge or fast charge)
-    // 2 = charge done (full)
-    // 3 = on battery, VSYS okay
-    // 4 = on battery, VSYS low (VBAT < VSYSMIN)
-    if (onUSBPower) {
-        if (chrgStat == 3) lastBatteryRaw = 2;       // charge done = full
-        else if (chrgStat > 0) lastBatteryRaw = 1;   // charging
-        else lastBatteryRaw = 2;                       // USB but not charging = full
-    } else {
-        lastBatteryRaw = vsysStat ? 4 : 3;            // VSYS_STAT: 1 = low battery
-    }
-
-    // Read battery voltage via ESP32 ADC (divider, GPIO1 via TPS22916 load switch)
-    pinMode(PIN_VBAT_EN, OUTPUT);
-    pinMode(PIN_VBAT_ADC, INPUT);
-    analogReadResolution(12);
-    analogSetPinAttenuation(PIN_VBAT_ADC, ADC_11db);
-    digitalWrite(PIN_VBAT_EN, HIGH);
-    delayMicroseconds(500);
-    // Use calibrated millivolt reading
-    uint32_t sumMv = 0;
-    for (int i = 0; i < 8; i++) {
-        sumMv += analogReadMilliVolts(PIN_VBAT_ADC);
-        delayMicroseconds(100);
-    }
-    uint16_t mvAvg = sumMv / 8;
-    digitalWrite(PIN_VBAT_EN, LOW);
-    // Divider ratio calibrated: 4175mV actual / 1895mV at ADC = 2.203
-    lastBatteryRaw = (uint16_t)(mvAvg * 2.203f);
-
-    const char* lowHint = (!onUSBPower && vsysStat) ? " low" : "";
-    Serial1.printf("Power: USB=%s bat=%dmV%s\n",
-                   onUSBPower ? "yes" : "no", lastBatteryRaw, lowHint);
-
-    Wire.end();
 }
 
 static void computeTrends(const WeatherObservation& newObs) {
@@ -233,7 +161,10 @@ static void renderAndRefresh(bool fullRefresh) {
 }
 
 static void fetchData() {
-    readBattery();
+    onUSBPower = powerDetectUSB();
+    lastBatteryRaw = powerReadBatteryMv();
+    Serial1.printf("Power: USB=%s bat=%dmV\n",
+                   onUSBPower ? "yes" : "no", lastBatteryRaw);
     WiFi.setSleep(true);
     if (!wifiConnect(wifiBSSID, &wifiChannel)) {
         apiFailCount++;
@@ -304,6 +235,7 @@ void setup() {
     pinMode(PIN_BTN_RIGHT, INPUT_PULLUP);
     pinMode(PIN_BTN_SELECT, INPUT_PULLUP);
 
+    powerInit();
     tzInit();
 
     bootCount++;
