@@ -11,10 +11,8 @@ bool wifiConnect(uint8_t* bssid, int32_t* channel) {
     }
 
     if (hasCached && *channel > 0) {
-        Serial1.println("WiFi: fast reconnect with cached BSSID");
         WiFi.begin(WIFI_SSID, WIFI_PASSWORD, *channel, bssid, true);
     } else {
-        Serial1.println("WiFi: full scan connect");
         WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
     }
 
@@ -30,8 +28,7 @@ bool wifiConnect(uint8_t* bssid, int32_t* channel) {
 
     memcpy(bssid, WiFi.BSSID(), 6);
     *channel = WiFi.channel();
-    Serial1.printf("WiFi: connected to %s (ch %ld, RSSI %d)\n",
-                  WiFi.localIP().toString().c_str(), *channel, WiFi.RSSI());
+    Serial1.printf("WiFi: connected (ch %ld)\n", *channel);
     return true;
 }
 

@@ -80,7 +80,7 @@ static void readBattery() {
     uint8_t sysStatus = readI2CReg(0x6B, 0x08);
 
     if (sysStatus == 0xFF) {
-        Serial1.println("Battery: SY6974B I2C error — defaulting USB=no");
+        Serial1.println("Power: I2C error, USB=no");
         onUSBPower = false;
         Wire.end();
         return;
@@ -88,7 +88,6 @@ static void readBattery() {
 
     uint8_t vbusStat = (sysStatus >> 5) & 0x07;
     uint8_t chrgStat = (sysStatus >> 3) & 0x03;
-    bool pgStat = (sysStatus >> 2) & 0x01;
     bool vsysStat = sysStatus & 0x01;
 
     onUSBPower = (vbusStat != 0);
@@ -107,15 +106,6 @@ static void readBattery() {
         lastBatteryRaw = vsysStat ? 4 : 3;            // VSYS_STAT: 1 = low battery
     }
 
-    static const char* vbusNames[] = {"none", "USB SDP", "USB CDP", "DCP", "HVDCP", "unknown adapter", "non-std", "OTG"};
-    static const char* chrgNames[] = {"not charging", "pre-charge", "fast charge", "done"};
-
-    Serial1.printf("Battery: VBUS=%s(%d) charge=%s(%d) PG=%d VSYS=%d USB=%s [reg=0x%02X]\n",
-                   vbusNames[vbusStat], vbusStat,
-                   chrgNames[chrgStat], chrgStat,
-                   pgStat, vsysStat,
-                   onUSBPower ? "yes" : "no", sysStatus);
-
     // Read battery voltage via ESP32 ADC (divider, GPIO1 via TPS22916 load switch)
     pinMode(PIN_VBAT_EN, OUTPUT);
     pinMode(PIN_VBAT_ADC, INPUT);
@@ -125,18 +115,18 @@ static void readBattery() {
     delayMicroseconds(500);
     // Use calibrated millivolt reading
     uint32_t sumMv = 0;
-    uint32_t sumRaw = 0;
     for (int i = 0; i < 8; i++) {
-        sumRaw += analogRead(PIN_VBAT_ADC);
         sumMv += analogReadMilliVolts(PIN_VBAT_ADC);
         delayMicroseconds(100);
     }
-    uint16_t rawAvg = sumRaw / 8;
     uint16_t mvAvg = sumMv / 8;
     digitalWrite(PIN_VBAT_EN, LOW);
     // Divider ratio calibrated: 4175mV actual / 1895mV at ADC = 2.203
     lastBatteryRaw = (uint16_t)(mvAvg * 2.203f);
-    Serial1.printf("Battery: raw=%d cal=%dmV bat=~%dmV\n", rawAvg, mvAvg, lastBatteryRaw);
+
+    const char* lowHint = (!onUSBPower && vsysStat) ? " low" : "";
+    Serial1.printf("Power: USB=%s bat=%dmV%s\n",
+                   onUSBPower ? "yes" : "no", lastBatteryRaw, lowHint);
 
     Wire.end();
 }
@@ -232,12 +222,10 @@ static void renderAndRefresh(bool fullRefresh) {
     }
 
     if (needsBaseline) {
-        Serial1.println("Display: full refresh (establishing baseline)");
         display.display(false);
         displayBaselineSet = true;
         lastFullRefresh = now;
     } else {
-        Serial1.println("Display: partial refresh");
         display.display(true);
     }
 
@@ -288,8 +276,6 @@ static void fetchData() {
                 Serial1.printf("Hourly: %d points fetched\n", cachedHistory.count);
                 lastHourlyFetch = now;
             }
-        } else if (!hasValidTime) {
-            Serial1.println("Skipping hourly fetch — no valid time yet");
         }
 
         lastPrevPressure = hasData ? cachedObs.pressure_rel : -999;
@@ -322,9 +308,8 @@ void setup() {
 
     bootCount++;
     pressedButton = getPressedButton();
-    Serial1.printf("\n=== Boot #%u | page %d | btn %d | baseline %d | lastBat=%dmV usb=%d ===\n",
-                   bootCount, currentPage, pressedButton, displayBaselineSet,
-                   lastBatteryRaw, onUSBPower);
+    Serial1.printf("\n=== Boot #%u | page %d | btn %d | baseline %d ===\n",
+                   bootCount, currentPage, pressedButton, displayBaselineSet);
 
     bool fullRefresh = false;
     bool needsFetch = false;

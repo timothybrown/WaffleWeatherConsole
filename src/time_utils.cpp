@@ -24,7 +24,6 @@ bool ntpSync() {
                           timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec);
             return true;
         }
-        Serial1.printf("NTP: attempt %d failed, retrying...\n", attempt + 1);
     }
     Serial1.println("NTP: sync failed after 3 attempts");
     return false;

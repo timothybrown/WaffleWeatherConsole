@@ -13,10 +13,8 @@ static const String& resolveBaseUrl() {
         IPAddress ip = MDNS.queryHost("waffleweather");
         if (ip != IPAddress(0, 0, 0, 0)) {
             cachedBaseUrl = "http://" + ip.toString();
-            Serial1.printf("API: mDNS resolved to %s\n", ip.toString().c_str());
         } else {
             cachedBaseUrl = "http://" + String(API_FALLBACK_IP);
-            Serial1.println("API: mDNS failed, using fallback IP");
         }
     }
     return cachedBaseUrl;
@@ -46,7 +44,6 @@ static bool httpGet(const String& url, String& response) {
 bool apiGetLatest(String& response) {
     String base = resolveBaseUrl();
     String url = base + "/api/v1/observations/latest";
-    Serial1.printf("API: GET %s\n", url.c_str());
     return httpGet(url, response);
 }
 
@@ -65,7 +62,6 @@ bool apiGetHourly(String& response, uint8_t hours) {
     strftime(endBuf, sizeof(endBuf), "%Y-%m-%dT%H:%M:%SZ", &tmEnd);
 
     String url = base + "/api/v1/observations/hourly?start=" + startBuf + "&end=" + endBuf;
-    Serial1.printf("API: GET %s\n", url.c_str());
     return httpGet(url, response);
 }
 
@@ -85,6 +81,5 @@ bool apiGetDaily(String& response) {
              tmLocal.tm_year + 1900, tmLocal.tm_mon + 1, tmLocal.tm_mday);
 
     String url = base + "/api/v1/observations/daily?start=" + startBuf + "&end=" + endBuf;
-    Serial1.printf("API: GET %s\n", url.c_str());
     return httpGet(url, response);
 }
