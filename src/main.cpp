@@ -199,6 +199,9 @@ static void fetchData() {
         apiFailCount = 0;
         lastDataEpoch = getEpochTime();
 
+        Serial1.printf("Latest: temp=%.1fC rel=%.1fhPa\n",
+                       obs.temp_outdoor, obs.pressure_rel);
+
         String dailyResp;
         float high = -999, low = -999;
         if (apiGetDaily(dailyResp) && parseDailyHighLow(dailyResp, high, low)) {

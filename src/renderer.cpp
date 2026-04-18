@@ -34,27 +34,19 @@ static void drawRightAligned(const char* text, int16_t x, int16_t y, int16_t w) 
     display.print(text);
 }
 
-void drawWifiIcon(int16_t cx, int16_t cy, bool connected) {
-    if (connected) {
-        // Three thick arcs radiating upward from center dot
-        for (int16_t r = 5; r <= 13; r += 4) {
-            for (int16_t dr = 0; dr < 2; dr++) {
-                for (int a = -50; a <= 50; a++) {
-                    float rad = (float)(a - 90) * 3.14159f / 180.0f;
-                    int16_t px = cx + (int16_t)(cosf(rad) * (r + dr));
-                    int16_t py = cy + (int16_t)(sinf(rad) * (r + dr));
-                    display.drawPixel(px, py, GxEPD_BLACK);
-                }
-            }
-        }
-        display.fillCircle(cx, cy, 2, GxEPD_BLACK);
-    } else {
-        // X mark
-        for (int d = -1; d <= 0; d++) {
-            display.drawLine(cx - 6, cy - 6 + d, cx + 6, cy + 6 + d, GxEPD_BLACK);
-            display.drawLine(cx - 6, cy + 6 + d, cx + 6, cy - 6 + d, GxEPD_BLACK);
-        }
+void drawWarningIcon(int16_t cx, int16_t cy) {
+    // Equilateral-ish triangle outline with exclamation inside
+    const int16_t r = 8;
+    int16_t x0 = cx,       y0 = cy - r;
+    int16_t x1 = cx - r,   y1 = cy + r - 1;
+    int16_t x2 = cx + r,   y2 = cy + r - 1;
+    for (int d = 0; d < 2; d++) {
+        display.drawLine(x0 - d, y0, x1 - d, y1, GxEPD_BLACK);
+        display.drawLine(x0 + d, y0, x2 + d, y2, GxEPD_BLACK);
+        display.drawLine(x1, y1 + d, x2, y2 + d, GxEPD_BLACK);
     }
+    display.fillRect(cx - 1, cy - 3, 2, 5, GxEPD_BLACK);
+    display.fillRect(cx - 1, cy + 4, 2, 2, GxEPD_BLACK);
 }
 
 void drawStaleIcon(int16_t cx, int16_t cy) {
@@ -83,15 +75,17 @@ void renderHeader(uint8_t hour, uint8_t minute, bool hasTime,
     }
     drawCenteredText(timeBuf, 0, ZONE_HEADER_Y + 22, SCREEN_W);
 
-    // Status icons right-aligned: [stale] [wifi] [battery]
+    // Status icons right-aligned: [stale] [warning] [battery]
     int16_t iy = ZONE_HEADER_Y + 10;
     int16_t ix = SCREEN_W - 4;
 
     ix -= 23;
     drawPowerIcon(ix, iy - 4, onUSB, batteryRaw);
 
-    ix -= 20;
-    drawWifiIcon(ix, iy + 2, apiFailCount < 3);
+    if (apiFailCount >= 1) {
+        ix -= 20;
+        drawWarningIcon(ix, iy + 2);
+    }
 
     if (staleData) {
         ix -= 20;

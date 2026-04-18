@@ -51,8 +51,10 @@ static void renderClockArea(uint8_t hour, uint8_t minute,
     ix -= 23;
     drawPowerIcon(ix, iy - 4, onUSBPower, batteryRaw);
 
-    ix -= 20;
-    drawWifiIcon(ix, iy + 2, apiFailCount < 3);
+    if (apiFailCount >= 1) {
+        ix -= 20;
+        drawWarningIcon(ix, iy + 2);
+    }
 
     if (staleData) {
         ix -= 20;

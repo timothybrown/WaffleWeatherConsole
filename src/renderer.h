@@ -6,7 +6,7 @@
 
 void renderHeader(uint8_t hour, uint8_t minute, bool hasTime,
                   bool staleData, bool onUSB, uint16_t batteryRaw, uint8_t apiFailCount);
-void drawWifiIcon(int16_t cx, int16_t cy, bool connected);
+void drawWarningIcon(int16_t cx, int16_t cy);
 void drawStaleIcon(int16_t cx, int16_t cy);
 void renderHero(const WeatherObservation& obs);
 void renderWindCompass(float dir, float speed, float gust);
