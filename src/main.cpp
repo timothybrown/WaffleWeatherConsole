@@ -44,6 +44,15 @@ RTC_DATA_ATTR float prevTempIndoorC = -999;
 
 static void fetchData();
 static void renderAndRefresh(bool fullRefresh);
+static void renderDashboardPage(bool stale, bool hasTime);
+static void renderClockPageDispatch(bool stale, bool hasTime);
+
+typedef void (*PageRenderFn)(bool stale, bool hasTime);
+
+static const PageRenderFn pageRenderers[NUM_PAGES] = {
+    renderDashboardPage,       // PAGE_DASHBOARD
+    renderClockPageDispatch,   // PAGE_CLOCK
+};
 
 static uint8_t pressedButton = 0;
 
@@ -104,6 +113,36 @@ static void goToSleep() {
     esp_deep_sleep_start();
 }
 
+static void renderDashboardPage(bool stale, bool hasTime) {
+    PressureHistory displayHistory = cachedHistory;
+    convertPressureHistory(displayHistory);
+
+    if (apiFailCount >= 3 && !hasData) {
+        renderPlaceholderDashboard(clockHour, clockMin, hasTime, "(offline)");
+    } else {
+        renderHeader(clockHour, clockMin, hasTime, stale,
+                     onUSBPower, lastBatteryRaw, apiFailCount);
+        renderAllZoneBorders();
+        if (hasData) {
+            renderHero(cachedObs);
+            renderWindCompass(cachedObs.wind_dir, cachedObs.wind_speed, cachedObs.wind_gust);
+            renderBarometer(cachedObs.pressure_rel, displayHistory, lastPrevPressure);
+            renderRain(cachedObs.rain_rate, cachedObs.rain_daily, cachedObs.rain_monthly);
+            if (stale) renderStaleOverlay();
+        }
+    }
+    renderPageDots(currentPage, NUM_PAGES, SCREEN_H - 10);
+}
+
+static void renderClockPageDispatch(bool stale, bool hasTime) {
+    renderClockPage(clockHour, clockMin,
+                    clockWday, clockMonth, clockMday,
+                    onUSBPower, hasTime, cachedObs,
+                    trendIndoor, trendOutdoor,
+                    currentPage, NUM_PAGES,
+                    stale, apiFailCount, lastBatteryRaw);
+}
+
 static void renderAndRefresh(bool fullRefresh) {
     uint32_t now = getEpochTime();
 
@@ -117,37 +156,9 @@ static void renderAndRefresh(bool fullRefresh) {
 
     bool stale = (lastDataEpoch > 0 && now > 0 &&
                  (now - lastDataEpoch) > STALE_DATA_THRESHOLD_S);
+    bool hasTime = lastNtpSync > 0;
 
-    if (currentPage == PAGE_DASHBOARD) {
-        PressureHistory displayHistory = cachedHistory;
-        convertPressureHistory(displayHistory);
-
-        bool hasTime = lastNtpSync > 0;
-
-        if (apiFailCount >= 3 && !hasData) {
-            renderPlaceholderDashboard(clockHour, clockMin, hasTime, "(offline)");
-        } else {
-            renderHeader(clockHour, clockMin, hasTime, stale,
-                         onUSBPower, lastBatteryRaw, apiFailCount);
-            renderAllZoneBorders();
-            if (hasData) {
-                renderHero(cachedObs);
-                renderWindCompass(cachedObs.wind_dir, cachedObs.wind_speed, cachedObs.wind_gust);
-                renderBarometer(cachedObs.pressure_rel, displayHistory, lastPrevPressure);
-                renderRain(cachedObs.rain_rate, cachedObs.rain_daily, cachedObs.rain_monthly);
-                if (stale) renderStaleOverlay();
-            }
-        }
-        renderPageDots(currentPage, NUM_PAGES, SCREEN_H - 10);
-    } else if (currentPage == PAGE_CLOCK) {
-        bool hasTime = lastNtpSync > 0;
-        renderClockPage(clockHour, clockMin,
-                        clockWday, clockMonth, clockMday,
-                        onUSBPower, hasTime, cachedObs,
-                        trendIndoor, trendOutdoor,
-                        currentPage, NUM_PAGES,
-                        stale, apiFailCount, lastBatteryRaw);
-    }
+    pageRenderers[currentPage](stale, hasTime);
 
     if (needsBaseline) {
         display.display(false);
