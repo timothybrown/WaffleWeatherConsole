@@ -4,7 +4,7 @@
 #include "display.h"
 #include "weather_data.h"
 
-void renderClockPage(uint8_t hour, uint8_t minute, uint8_t second,
+void renderClockPage(uint8_t hour, uint8_t minute,
                      uint8_t wday, uint8_t month, uint8_t mday,
                      bool onUSBPower, bool hasTime,
                      const WeatherObservation& obs,

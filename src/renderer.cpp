@@ -488,26 +488,6 @@ void renderRain(float rate, float daily, float monthly) {
     display.print(monBuf);
 }
 
-void renderFullDashboard(const WeatherObservation& obs, const PressureHistory& history,
-                         float prevPressure, uint8_t hour, uint8_t minute) {
-    char updatedAgo[32];
-    uint32_t now = getEpochTime();
-    formatUpdatedAgo(0, now, updatedAgo, sizeof(updatedAgo));
-
-    display.setFullWindow();
-    display.firstPage();
-    do {
-        display.fillScreen(GxEPD_WHITE);
-        renderHeader(hour, minute, true, false, false, 0, 0);
-        renderAllZoneBorders();
-        renderHero(obs);
-        renderWindCompass(obs.wind_dir, obs.wind_speed, obs.wind_gust);
-        renderBarometer(obs.pressure_rel, history, prevPressure);
-        renderRain(obs.rain_rate, obs.rain_daily, obs.rain_monthly);
-    } while (display.nextPage());
-    displayFullRefresh();
-}
-
 void renderStaleOverlay() {
     drawDashedRect(ZONE_HERO_X + 2, ZONE_HERO_Y + 2, ZONE_HERO_W - 4, ZONE_HERO_H - 4);
     display.setFont(&FreeSans9pt7b);

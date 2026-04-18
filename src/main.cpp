@@ -36,7 +36,6 @@ RTC_DATA_ATTR uint16_t lastBatteryRaw = 0;
 RTC_DATA_ATTR int8_t trendOutdoor = 0;
 RTC_DATA_ATTR int8_t trendIndoor = 0;
 RTC_DATA_ATTR uint32_t lastFullRefresh = 0;
-RTC_DATA_ATTR uint8_t clockSec = 0;
 RTC_DATA_ATTR uint8_t clockWday = 0;
 RTC_DATA_ATTR uint8_t clockMonth = 0;
 RTC_DATA_ATTR uint8_t clockMday = 0;
@@ -224,7 +223,7 @@ static void renderAndRefresh(bool fullRefresh) {
         renderPageDots(currentPage, NUM_PAGES, SCREEN_H - 10);
     } else if (currentPage == PAGE_CLOCK) {
         bool hasTime = lastNtpSync > 0;
-        renderClockPage(clockHour, clockMin, clockSec,
+        renderClockPage(clockHour, clockMin,
                         clockWday, clockMonth, clockMday,
                         onUSBPower, hasTime, cachedObs,
                         trendIndoor, trendOutdoor,
@@ -359,14 +358,7 @@ void setup() {
         fetchData();
     }
 
-    if (clockInitWithSeconds(&clockHour, &clockMin, &clockSec)) {
-        struct tm timeinfo;
-        if (getLocalTime(&timeinfo, 100)) {
-            clockWday = timeinfo.tm_wday;
-            clockMonth = timeinfo.tm_mon;
-            clockMday = timeinfo.tm_mday;
-        }
-    }
+    clockInit(&clockHour, &clockMin, &clockWday, &clockMonth, &clockMday);
 
     renderAndRefresh(fullRefresh);
 

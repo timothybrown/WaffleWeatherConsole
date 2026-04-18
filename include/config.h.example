@@ -36,7 +36,6 @@
 // --- Battery ADC (VBAT through TPS22916 load switch + resistor divider) ---
 #define PIN_VBAT_ADC    1
 #define PIN_VBAT_EN     21
-#define USB_VOLTAGE_THRESHOLD  2800   // Raw ADC value, needs calibration
 
 // --- Pages ---
 #define NUM_PAGES       2

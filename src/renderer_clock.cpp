@@ -52,7 +52,7 @@ static const char* trendChar(int8_t trend) {
 // Clock area (top half)
 // ---------------------------------------------------------------------------
 
-static void renderClockArea(uint8_t hour, uint8_t minute, uint8_t second,
+static void renderClockArea(uint8_t hour, uint8_t minute,
                             uint8_t wday, uint8_t month, uint8_t mday,
                             bool onUSBPower, bool hasTime,
                             bool staleData, uint8_t apiFailCount,
@@ -334,7 +334,7 @@ static void renderInfoStrip(const WeatherObservation& obs,
 // Public entry point
 // ---------------------------------------------------------------------------
 
-void renderClockPage(uint8_t hour, uint8_t minute, uint8_t second,
+void renderClockPage(uint8_t hour, uint8_t minute,
                      uint8_t wday, uint8_t month, uint8_t mday,
                      bool onUSBPower, bool hasTime,
                      const WeatherObservation& obs,
@@ -342,7 +342,7 @@ void renderClockPage(uint8_t hour, uint8_t minute, uint8_t second,
                      uint8_t currentPage, uint8_t numPages,
                      bool staleData, uint8_t apiFailCount,
                      uint16_t batteryRaw) {
-    renderClockArea(hour, minute, second, wday, month, mday,
+    renderClockArea(hour, minute, wday, month, mday,
                     onUSBPower, hasTime, staleData, apiFailCount,
                     currentPage, numPages, batteryRaw);
     renderInfoStrip(obs, trendIndoor, trendOutdoor);
