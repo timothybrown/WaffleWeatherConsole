@@ -3,6 +3,7 @@
 #include "time_utils.h"
 #include "layout.h"
 #include "icons.h"
+#include "render_helpers.h"
 
 #include <cmath>
 
@@ -14,14 +15,6 @@
 #include <Fonts/FreeSans12pt7b.h>
 #include <Fonts/FreeMono9pt7b.h>
 
-static void drawCenteredText(const char* text, int16_t x, int16_t y, int16_t w) {
-    int16_t x1, y1;
-    uint16_t tw, th;
-    display.getTextBounds(text, 0, 0, &x1, &y1, &tw, &th);
-    display.setCursor(x + (w - tw) / 2, y);
-    display.print(text);
-}
-
 static void drawDashedRect(int16_t x, int16_t y, int16_t w, int16_t h) {
     for (int16_t i = x; i < x + w; i += 6) {
         display.drawFastHLine(i, y, 3, GxEPD_BLACK);
@@ -31,11 +24,6 @@ static void drawDashedRect(int16_t x, int16_t y, int16_t w, int16_t h) {
         display.drawFastVLine(x, i, 3, GxEPD_BLACK);
         display.drawFastVLine(x + w - 1, i, 3, GxEPD_BLACK);
     }
-}
-
-static void drawDegree(int16_t x, int16_t y, int16_t r) {
-    display.drawCircle(x, y, r, GxEPD_BLACK);
-    display.drawCircle(x, y, r - 1, GxEPD_BLACK);
 }
 
 static void drawRightAligned(const char* text, int16_t x, int16_t y, int16_t w) {
