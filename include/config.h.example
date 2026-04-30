@@ -8,10 +8,11 @@
 #define WIFI_RETRIES    3
 
 // --- API ---
-#define API_BASE_URL  "http://waffleweather.local"
+#define API_BASE_URL    "http://waffleweather.local"
+#define MDNS_HOSTNAME   "waffleweather"        // Bonjour/mDNS hostname of the WaffleWeather Pi (no .local)
 #define API_FALLBACK_IP "192.168.1.XXX"
-// #define API_KEY    "your-key-here"  // Uncomment if backend requires auth
-#define API_TIMEOUT_MS 5000
+// #define API_KEY      "your-key-here"        // Uncomment if backend requires auth
+#define API_TIMEOUT_MS  5000
 
 // --- ePaper SPI Pins ---
 #define PIN_SCK   7

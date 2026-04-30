@@ -1,8 +1,10 @@
 # WaffleWeather ePaper Console
 
-ESP32-S3 firmware for a physical weather console built on the [Seeed Studio reTerminal E1001](https://www.seeedstudio.com/reTerminal-E1001-p-6534.html) — a 7.5" monochrome e-ink display (800x480) with integrated ESP32-S3, battery, and buttons.
+Hardware companion to the [WaffleWeather](https://github.com/timothybrown/WaffleWeather) project. ESP32-S3 firmware for a physical weather console built on the [Seeed Studio reTerminal E1001](https://www.seeedstudio.com/reTerminal-E1001-p-6534.html) — a 7.5" monochrome e-ink display (800x480) with integrated ESP32-S3, battery, and buttons.
 
-Connects to a [WaffleWeather](../WaffleWeather) backend over WiFi to display current conditions, 6-hour pressure history, wind compass, forecast, and rain data.
+Connects over WiFi to a WaffleWeather backend (running on a Raspberry Pi or similar) to display current conditions, 6-hour pressure history, wind compass, forecast, and rain data.
+
+![WaffleWeather ePaper Console](docs/console.jpg)
 
 ## Dashboard Layout
 
@@ -50,7 +52,7 @@ The device spends ~97% of its time in deep sleep:
 ## Prerequisites
 
 - [PlatformIO CLI](https://platformio.org/install/cli)
-- A running [WaffleWeather](../WaffleWeather) backend accessible over WiFi
+- A running [WaffleWeather](https://github.com/timothybrown/WaffleWeather) backend accessible over WiFi
 - Seeed Studio reTerminal E1001
 
 ## Setup
@@ -65,10 +67,11 @@ pio pkg install
 2. Copy `include/config.h.example` to `include/config.h` and fill in your settings:
 
 ```cpp
-#define WIFI_SSID     "your-ssid"
-#define WIFI_PASSWORD "your-password"
-#define API_BASE_URL  "http://your-pi.local"
-#define API_FALLBACK_IP "192.168.1.x"
+#define WIFI_SSID       "your-ssid"
+#define WIFI_PASSWORD   "your-password"
+#define API_BASE_URL    "http://waffleweather.local"
+#define MDNS_HOSTNAME   "waffleweather"
+#define API_FALLBACK_IP "192.168.1.XXX"
 ```
 
 `config.h` is gitignored to protect credentials.

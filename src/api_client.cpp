@@ -10,7 +10,7 @@ static const String& resolveBaseUrl() {
 
     cachedBaseUrl = API_BASE_URL;
     if (cachedBaseUrl.indexOf(".local") > 0) {
-        IPAddress ip = MDNS.queryHost("waffleweather");
+        IPAddress ip = MDNS.queryHost(MDNS_HOSTNAME);
         if (ip != IPAddress(0, 0, 0, 0)) {
             cachedBaseUrl = "http://" + ip.toString();
         } else {
