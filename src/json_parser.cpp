@@ -1,4 +1,5 @@
 #include "json_parser.h"
+#include "weather_values.h"
 #include <ArduinoJson.h>
 #include <cstring>
 
@@ -13,19 +14,19 @@ static bool parseObservation(const char* json, WeatherObservation& obs) {
         return false;
     }
 
-    obs.temp_outdoor = safeFloat(doc["temp_outdoor"], -999);
-    obs.temp_indoor = safeFloat(doc["temp_indoor"], -999);
-    obs.feels_like = safeFloat(doc["feels_like"], -999);
-    obs.dewpoint = safeFloat(doc["dewpoint"], -999);
-    obs.humidity_outdoor = safeFloat(doc["humidity_outdoor"], -999);
-    obs.humidity_indoor = safeFloat(doc["humidity_indoor"], -999);
-    obs.pressure_rel = safeFloat(doc["pressure_rel"], -999);
-    obs.wind_speed = safeFloat(doc["wind_speed"], -999);
-    obs.wind_gust = safeFloat(doc["wind_gust"], -999);
-    obs.wind_dir = safeFloat(doc["wind_dir"], -999);
-    obs.rain_rate = safeFloat(doc["rain_rate"], -999);
-    obs.rain_daily = safeFloat(doc["rain_daily"], -999);
-    obs.rain_monthly = safeFloat(doc["rain_monthly"], -999);
+    obs.temp_outdoor = safeFloat(doc["temp_outdoor"], WEATHER_INVALID);
+    obs.temp_indoor = safeFloat(doc["temp_indoor"], WEATHER_INVALID);
+    obs.feels_like = safeFloat(doc["feels_like"], WEATHER_INVALID);
+    obs.dewpoint = safeFloat(doc["dewpoint"], WEATHER_INVALID);
+    obs.humidity_outdoor = safeFloat(doc["humidity_outdoor"], WEATHER_INVALID);
+    obs.humidity_indoor = safeFloat(doc["humidity_indoor"], WEATHER_INVALID);
+    obs.pressure_rel = safeFloat(doc["pressure_rel"], WEATHER_INVALID);
+    obs.wind_speed = safeFloat(doc["wind_speed"], WEATHER_INVALID);
+    obs.wind_gust = safeFloat(doc["wind_gust"], WEATHER_INVALID);
+    obs.wind_dir = safeFloat(doc["wind_dir"], WEATHER_INVALID);
+    obs.rain_rate = safeFloat(doc["rain_rate"], WEATHER_INVALID);
+    obs.rain_daily = safeFloat(doc["rain_daily"], WEATHER_INVALID);
+    obs.rain_monthly = safeFloat(doc["rain_monthly"], WEATHER_INVALID);
 
     const char* zambretti = doc["zambretti_forecast"];
     if (zambretti) {
@@ -64,7 +65,7 @@ static bool parseHourly(const char* json, PressureHistory& history) {
                     sizeof(history.points[0].bucket) - 1);
             history.points[history.count].bucket[sizeof(history.points[0].bucket) - 1] = '\0';
         }
-        history.points[history.count].pressure_rel_avg = safeFloat(obj["pressure_rel_avg"]);
+        history.points[history.count].pressure_rel_avg = safeFloat(obj["pressure_rel_avg"], WEATHER_INVALID);
         history.count++;
     }
     return true;
@@ -79,9 +80,9 @@ static bool parseDailyHL(const char* json, float& high, float& low) {
     if (arr.size() == 0) return false;
 
     JsonObject day = arr[0];
-    high = safeFloat(day["temp_outdoor_max"], -999);
-    low = safeFloat(day["temp_outdoor_min"], -999);
-    return (high > -998 || low > -998);
+    high = safeFloat(day["temp_outdoor_max"], WEATHER_INVALID);
+    low = safeFloat(day["temp_outdoor_min"], WEATHER_INVALID);
+    return (isValidWeatherValue(high) || isValidWeatherValue(low));
 }
 
 #ifdef NATIVE_TEST

@@ -8,6 +8,9 @@ void renderHeader(uint8_t hour, uint8_t minute, bool hasTime,
                   bool staleData, bool onUSB, uint16_t batteryRaw, uint8_t apiFailCount);
 void drawWarningIcon(int16_t cx, int16_t cy);
 void drawStaleIcon(int16_t cx, int16_t cy);
+void drawStatusIcons(int16_t rightX, int16_t topY,
+                     bool onUSB, uint16_t batteryRaw,
+                     uint8_t apiFailCount, bool staleData);
 void renderHero(const WeatherObservation& obs);
 void renderWindCompass(float dir, float speed, float gust);
 void renderBarometer(float currentPressure, const PressureHistory& history, float prevPressure);

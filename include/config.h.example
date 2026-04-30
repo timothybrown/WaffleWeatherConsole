@@ -5,7 +5,7 @@
 #define WIFI_SSID     "YOUR_SSID"
 #define WIFI_PASSWORD "YOUR_PASSWORD"
 #define WIFI_TIMEOUT_MS 10000
-#define WIFI_RETRIES    3
+#define WIFI_ATTEMPTS   3
 
 // --- API ---
 #define API_BASE_URL    "http://waffleweather.local"
@@ -55,7 +55,9 @@
 // --- Units ---
 #define DEFAULT_IMPERIAL true
 
-// --- NTP ---
+// --- NTP / Station Time ---
+// Keep this POSIX TZ equivalent aligned with WaffleWeather's WW_STATION_TIMEZONE.
+// The backend exposes the station's IANA timezone, but ESP32 time functions use POSIX TZ rules.
 #define NTP_SERVER "pool.ntp.org"
 #define TZ_INFO "EST5EDT,M3.2.0,M11.1.0" // POSIX TZ: Eastern w/ automatic DST
 

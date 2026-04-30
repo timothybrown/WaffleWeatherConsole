@@ -66,6 +66,14 @@ void test_parse_hourly_empty() {
     TEST_ASSERT_EQUAL(0, hist.count);
 }
 
+void test_parse_hourly_null_pressure_uses_invalid_sentinel() {
+    const char* json = R"([{"bucket":"2026-04-08T11:00:00+00:00","pressure_rel_avg":null}])";
+    PressureHistory hist = {};
+    TEST_ASSERT_TRUE(parseHourlyAggregates(json, hist));
+    TEST_ASSERT_EQUAL(1, hist.count);
+    TEST_ASSERT_FLOAT_WITHIN(0.01, -999.0, hist.points[0].pressure_rel_avg);
+}
+
 void test_parse_daily_high_low() {
     const char* json = R"([{"bucket":"2026-04-15T00:00:00+00:00","station_id":"test","temp_outdoor_max":28.5,"temp_outdoor_min":14.2}])";
     float high = -999, low = -999;
@@ -105,6 +113,7 @@ int main() {
     RUN_TEST(test_parse_latest_invalid_json);
     RUN_TEST(test_parse_hourly);
     RUN_TEST(test_parse_hourly_empty);
+    RUN_TEST(test_parse_hourly_null_pressure_uses_invalid_sentinel);
     RUN_TEST(test_parse_daily_high_low);
     RUN_TEST(test_parse_daily_high_low_empty);
     RUN_TEST(test_parse_daily_high_low_null);

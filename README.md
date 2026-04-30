@@ -2,7 +2,7 @@
 
 Hardware companion to the [WaffleWeather](https://github.com/timothybrown/WaffleWeather) project. ESP32-S3 firmware for a physical weather console built on the [Seeed Studio reTerminal E1001](https://www.seeedstudio.com/reTerminal-E1001-p-6534.html) — a 7.5" monochrome e-ink display (800x480) with integrated ESP32-S3, battery, and buttons.
 
-Connects over WiFi to a WaffleWeather backend (running on a Raspberry Pi or similar) to display current conditions, 6-hour pressure history, wind compass, forecast, and rain data.
+Connects over WiFi to a WaffleWeather backend (running on a Raspberry Pi or similar) to display current conditions, 12-hour pressure history, wind compass, forecast, and rain data.
 
 ![WaffleWeather ePaper Console](docs/console.jpg)
 
@@ -32,10 +32,10 @@ Connects over WiFi to a WaffleWeather backend (running on a Raspberry Pi or simi
 
 The device spends ~97% of its time in deep sleep:
 
-- **Every 60 seconds:** Wake, tick the clock, partial refresh (~450ms), sleep. No WiFi.
+- **Every 60 seconds:** Wake, tick the clock, partial refresh, sleep. No WiFi.
 - **Every 5 minutes:** Wake, connect WiFi (~1s with BSSID caching), fetch weather data, update display, sleep.
 - **Every hour:** Full display refresh to clear e-ink ghosting.
-- **Button press:** Immediate wake with data fetch.
+- **Button press:** Immediate wake. Left/right change pages; Select fetches data.
 
 ## Hardware
 
@@ -115,19 +115,23 @@ WaffleWeatherConsole/
   src/
     main.cpp                  # Wake cycle: clock/data/button -> render -> sleep
     wifi_manager.cpp/h        # WiFi with BSSID caching for fast reconnect
-    api_client.cpp/h          # HTTP GET for latest observations + hourly data
+    api_client.cpp/h          # HTTP GET for latest observations + daily/hourly data
+    api_time.cpp/h            # Station-day UTC range formatting for daily queries
     json_parser.cpp/h         # ArduinoJson v7 deserialization
     weather_data.h            # Data structs (observation, pressure history, etc.)
+    weather_values.cpp/h      # Missing-value, fail-count, and retry policy helpers
     units.cpp/h               # Metric/imperial conversions
     display.cpp/h             # GxEPD2 init with HSPI + selectSPI
     renderer.cpp/h            # All zone renderers (header, hero, compass, chart, rain)
     icons.cpp/h               # Procedural weather icon drawing + Zambretti mapping
     time_utils.cpp/h          # NTP sync, clock increment, time formatting
   test/
-    test_native/              # Time utility tests (11)
-    test_json_parser/         # JSON parsing tests (5)
+    test_api_time/            # Station-day UTC range tests (2)
+    test_native/              # Time utility tests (7)
+    test_json_parser/         # JSON parsing tests (11)
     test_units/               # Unit conversion tests (6)
     test_icons/               # Icon selection tests (11)
+    test_weather_values/      # Missing-value and policy tests (4)
   docs/
     superpowers/
       specs/                  # Design specification
@@ -150,12 +154,14 @@ HTTPClient, WiFi, and ESPmDNS are built into the ESP32 Arduino framework.
 | Endpoint | Frequency | Purpose |
 |----------|-----------|---------|
 | `GET /api/v1/observations/latest` | Every 5 min | Current weather conditions |
-| `GET /api/v1/observations/hourly?start=...&end=...` | Every hour | 6h pressure history for barometer chart |
+| `GET /api/v1/observations/daily?start=...&end=...` | Every 5 min | Station-day high and low temperatures |
+| `GET /api/v1/observations/hourly?start=...&end=...` | Every hour | 12h pressure history for barometer chart |
 
 ## Technical Notes
 
 - **Partial refresh after deep sleep:** Uses `display.powerOff()` (not `hibernate()`) to preserve the UC8179 controller's SRAM. First boot establishes a baseline with `display.init(true)` + `display.display(false)`. Subsequent boots use `display.init(false)` + `display.display(true)` for fast differential refresh.
 - **Full buffer redraw:** The ESP32 framebuffer (48KB) is lost on deep sleep, so the full dashboard is redrawn from RTC-cached data on every wake. The controller SRAM preserves the "old" image for differential comparison.
+- **Station time:** `TZ_INFO` should be the POSIX equivalent of the backend's `WW_STATION_TIMEZONE`. Daily high/low requests use the station-local day converted to UTC API bounds.
 - **HSPI requirement:** The reTerminal E1001 requires `SPIClass hspi(HSPI)` with explicit `display.epd2.selectSPI()` — standard `SPI.begin()` does not work.
 - **Serial1:** USB serial is on `Serial1` (GPIO44/43), not the default `Serial`.
 

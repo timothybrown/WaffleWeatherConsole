@@ -1,7 +1,12 @@
 #include "api_client.h"
+#include "api_time.h"
 #include "config.h"
 #include <HTTPClient.h>
 #include <ESPmDNS.h>
+
+#ifndef MDNS_HOSTNAME
+#define MDNS_HOSTNAME "waffleweather"
+#endif
 
 static String cachedBaseUrl;
 
@@ -71,14 +76,9 @@ bool apiGetDaily(String& response) {
     time_t now;
     time(&now);
 
-    struct tm tmLocal;
-    localtime_r(&now, &tmLocal);
-
     char startBuf[32], endBuf[32];
-    snprintf(startBuf, sizeof(startBuf), "%04d-%02d-%02dT00:00:00Z",
-             tmLocal.tm_year + 1900, tmLocal.tm_mon + 1, tmLocal.tm_mday);
-    snprintf(endBuf, sizeof(endBuf), "%04d-%02d-%02dT23:59:59Z",
-             tmLocal.tm_year + 1900, tmLocal.tm_mon + 1, tmLocal.tm_mday);
+    formatDailyUtcRangeForStationDay(now, startBuf, sizeof(startBuf),
+                                     endBuf, sizeof(endBuf));
 
     String url = base + "/api/v1/observations/daily?start=" + startBuf + "&end=" + endBuf;
     return httpGet(url, response);

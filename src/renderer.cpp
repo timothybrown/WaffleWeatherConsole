@@ -4,6 +4,7 @@
 #include "layout.h"
 #include "icons.h"
 #include "render_helpers.h"
+#include "weather_values.h"
 
 #include <cmath>
 
@@ -57,6 +58,25 @@ void drawStaleIcon(int16_t cx, int16_t cy) {
     display.fillRect(cx - 1, cy + 3, 2, 2, GxEPD_BLACK);
 }
 
+void drawStatusIcons(int16_t rightX, int16_t topY,
+                     bool onUSB, uint16_t batteryRaw,
+                     uint8_t apiFailCount, bool staleData) {
+    int16_t ix = rightX;
+
+    ix -= 23;
+    drawPowerIcon(ix, topY - 4, onUSB, batteryRaw);
+
+    if (apiFailCount >= 1) {
+        ix -= 20;
+        drawWarningIcon(ix, topY + 2);
+    }
+
+    if (staleData) {
+        ix -= 20;
+        drawStaleIcon(ix, topY + 2);
+    }
+}
+
 void renderHeader(uint8_t hour, uint8_t minute, bool hasTime,
                   bool staleData, bool onUSB, uint16_t batteryRaw, uint8_t apiFailCount) {
     display.fillRect(ZONE_HEADER_X, ZONE_HEADER_Y, ZONE_HEADER_W, ZONE_HEADER_H, GxEPD_WHITE);
@@ -75,22 +95,8 @@ void renderHeader(uint8_t hour, uint8_t minute, bool hasTime,
     }
     drawCenteredText(timeBuf, 0, ZONE_HEADER_Y + 22, SCREEN_W);
 
-    // Status icons right-aligned: [stale] [warning] [battery]
-    int16_t iy = ZONE_HEADER_Y + 10;
-    int16_t ix = SCREEN_W - 4;
-
-    ix -= 23;
-    drawPowerIcon(ix, iy - 4, onUSB, batteryRaw);
-
-    if (apiFailCount >= 1) {
-        ix -= 20;
-        drawWarningIcon(ix, iy + 2);
-    }
-
-    if (staleData) {
-        ix -= 20;
-        drawStaleIcon(ix, iy + 2);
-    }
+    drawStatusIcons(SCREEN_W - 4, ZONE_HEADER_Y + 10,
+                    onUSB, batteryRaw, apiFailCount, staleData);
 }
 
 void renderAllZoneBorders() {
@@ -104,7 +110,7 @@ void renderHero(const WeatherObservation& obs) {
 
     // -- Outdoor temperature (big hero number) --
     char numBuf[12];
-    if (obs.temp_outdoor > -998)
+    if (isValidWeatherValue(obs.temp_outdoor))
         snprintf(numBuf, sizeof(numBuf), "%.1f", obs.temp_outdoor);
     else
         snprintf(numBuf, sizeof(numBuf), "--");
@@ -127,11 +133,11 @@ void renderHero(const WeatherObservation& obs) {
 
     display.setFont(&FreeSansBold9pt7b);
     char hiNum[12], loNum[12];
-    if (obs.temp_high > -998)
+    if (isValidWeatherValue(obs.temp_high))
         snprintf(hiNum, sizeof(hiNum), "%.0f", obs.temp_high);
     else
         snprintf(hiNum, sizeof(hiNum), "--");
-    if (obs.temp_low > -998)
+    if (isValidWeatherValue(obs.temp_low))
         snprintf(loNum, sizeof(loNum), "%.0f", obs.temp_low);
     else
         snprintf(loNum, sizeof(loNum), "--");
@@ -159,9 +165,11 @@ void renderHero(const WeatherObservation& obs) {
     // Inverted badge for extremes
     bool extreme = false;
 #if DEFAULT_IMPERIAL
-    extreme = (obs.temp_outdoor > 95.0f || obs.temp_outdoor < 32.0f) && obs.temp_outdoor > -998;
+    extreme = (obs.temp_outdoor > 95.0f || obs.temp_outdoor < 32.0f) &&
+              isValidWeatherValue(obs.temp_outdoor);
 #else
-    extreme = (obs.temp_outdoor > 35.0f || obs.temp_outdoor < 0.0f) && obs.temp_outdoor > -998;
+    extreme = (obs.temp_outdoor > 35.0f || obs.temp_outdoor < 0.0f) &&
+              isValidWeatherValue(obs.temp_outdoor);
 #endif
     if (extreme) {
         int16_t x1, y1;
@@ -183,7 +191,7 @@ void renderHero(const WeatherObservation& obs) {
     // -- Indoor temperature (small, below outdoor) --
     display.setFont(&FreeSans9pt7b);
     char inNum[12];
-    if (obs.temp_indoor > -998)
+    if (isValidWeatherValue(obs.temp_indoor))
         snprintf(inNum, sizeof(inNum), "%.1f", obs.temp_indoor);
     else
         snprintf(inNum, sizeof(inNum), "--");
@@ -197,11 +205,11 @@ void renderHero(const WeatherObservation& obs) {
 
     // -- Secondary values (feels, dew, hum) --
     char feelStr[12], dewStr[12], humStr[12];
-    if (obs.feels_like > -998) snprintf(feelStr, sizeof(feelStr), "%.1f", obs.feels_like);
+    if (isValidWeatherValue(obs.feels_like)) snprintf(feelStr, sizeof(feelStr), "%.1f", obs.feels_like);
     else snprintf(feelStr, sizeof(feelStr), "--");
-    if (obs.dewpoint > -998) snprintf(dewStr, sizeof(dewStr), "%.1f", obs.dewpoint);
+    if (isValidWeatherValue(obs.dewpoint)) snprintf(dewStr, sizeof(dewStr), "%.1f", obs.dewpoint);
     else snprintf(dewStr, sizeof(dewStr), "--");
-    if (obs.humidity_outdoor > -998) snprintf(humStr, sizeof(humStr), "%.0f%%", obs.humidity_outdoor);
+    if (isValidWeatherValue(obs.humidity_outdoor)) snprintf(humStr, sizeof(humStr), "%.0f%%", obs.humidity_outdoor);
     else snprintf(humStr, sizeof(humStr), "--%");
 
     display.setCursor(ZONE_HERO_X + 24, ZONE_HERO_Y + 115);
@@ -280,7 +288,7 @@ void renderWindCompass(float dir, float speed, float gust) {
     }
 
     // Direction dot
-    if (dir > -998) {
+    if (isValidWeatherValue(dir)) {
         float dirRad = dir * 3.14159f / 180.0f;
         int16_t dotR = radius - 5;
         int16_t dx = cx + (int16_t)(sinf(dirRad) * dotR);
@@ -291,7 +299,7 @@ void renderWindCompass(float dir, float speed, float gust) {
     // Speed in center
     display.setFont(&FreeSansBold18pt7b);
     char speedBuf[12];
-    if (speed > -998) snprintf(speedBuf, sizeof(speedBuf), "%.1f", speed);
+    if (isValidWeatherValue(speed)) snprintf(speedBuf, sizeof(speedBuf), "%.1f", speed);
     else snprintf(speedBuf, sizeof(speedBuf), "--");
     int16_t x1, y1;
     uint16_t tw, th;
@@ -306,7 +314,7 @@ void renderWindCompass(float dir, float speed, float gust) {
 
     // Gust below compass
     char gustBuf[24];
-    if (gust > -998) snprintf(gustBuf, sizeof(gustBuf), "Gust %.1f %s", gust, speedUnit());
+    if (isValidWeatherValue(gust)) snprintf(gustBuf, sizeof(gustBuf), "Gust %.1f %s", gust, speedUnit());
     else snprintf(gustBuf, sizeof(gustBuf), "Gust -- %s", speedUnit());
     display.setFont(&FreeSans9pt7b);
     display.getTextBounds(gustBuf, 0, 0, &x1, &y1, &tw, &th);
@@ -330,19 +338,26 @@ void renderBarometer(float currentPressure, const PressureHistory& history, floa
     int16_t chartW = ZONE_BARO_W - 56;
     int16_t chartH = 140;
 
-    if (history.count < 2) {
+    uint8_t validCount = 0;
+    for (uint8_t i = 0; i < history.count; i++) {
+        if (isValidWeatherValue(history.points[i].pressure_rel_avg)) validCount++;
+    }
+
+    if (validCount < 2) {
         display.setFont(&FreeSans9pt7b);
         display.setCursor(chartX + 20, chartY + chartH / 2);
         display.print("Waiting for data...");
     } else {
-        // Find min/max
-        float minP = history.points[0].pressure_rel_avg;
-        float maxP = minP;
-        for (uint8_t i = 1; i < history.count; i++) {
-            if (history.points[i].pressure_rel_avg < minP) minP = history.points[i].pressure_rel_avg;
-            if (history.points[i].pressure_rel_avg > maxP) maxP = history.points[i].pressure_rel_avg;
+        float minP = 0, maxP = 0;
+        bool seeded = false;
+        for (uint8_t i = 0; i < history.count; i++) {
+            float p = history.points[i].pressure_rel_avg;
+            if (!isValidWeatherValue(p)) continue;
+            if (!seeded) { minP = maxP = p; seeded = true; continue; }
+            if (p < minP) minP = p;
+            if (p > maxP) maxP = p;
         }
-        if (currentPressure > -998) {
+        if (isValidWeatherValue(currentPressure)) {
             if (currentPressure < minP) minP = currentPressure;
             if (currentPressure > maxP) maxP = currentPressure;
         }
@@ -384,9 +399,14 @@ void renderBarometer(float currentPressure, const PressureHistory& history, floa
         // Plot dots and lines (API returns newest first, so reverse to plot oldest on left)
         int16_t prevX = -1, prevY = -1;
         for (int8_t i = history.count - 1; i >= 0; i--) {
+            float p = history.points[i].pressure_rel_avg;
+            if (!isValidWeatherValue(p)) {
+                prevX = prevY = -1;
+                continue;
+            }
             float xFrac = (float)(history.count - 1 - i) / (float)(history.count - 1);
             int16_t px = chartX + (int16_t)(xFrac * chartW);
-            float yFrac = (history.points[i].pressure_rel_avg - minP) / range;
+            float yFrac = (p - minP) / range;
             int16_t py = chartY + chartH - (int16_t)(yFrac * chartH);
 
             display.fillCircle(px, py, 3, GxEPD_BLACK);
@@ -407,7 +427,7 @@ void renderBarometer(float currentPressure, const PressureHistory& history, floa
     // Current value + trend arrow below chart
     display.setFont(&FreeSansBold12pt7b);
     char valBuf[24];
-    if (currentPressure > -998) {
+    if (isValidWeatherValue(currentPressure)) {
         snprintf(valBuf, sizeof(valBuf), "%.1f %s", currentPressure, pressureUnit());
     } else {
         snprintf(valBuf, sizeof(valBuf), "-- %s", pressureUnit());
@@ -416,7 +436,7 @@ void renderBarometer(float currentPressure, const PressureHistory& history, floa
     display.print(valBuf);
 
     // Trend arrow
-    if (prevPressure > -998 && currentPressure > -998) {
+    if (isValidWeatherValue(prevPressure) && isValidWeatherValue(currentPressure)) {
         float diff = currentPressure - prevPressure;
         const char* arrow;
         if (diff > 0.03f) arrow = " ^";
@@ -432,7 +452,7 @@ void renderRain(float rate, float daily, float monthly) {
     display.fillRect(zx, zy, ZONE_RAIN_W, ZONE_RAIN_H, GxEPD_WHITE);
 
     // Active rain: thicker border
-    bool raining = rate > 0.001f && rate > -998;
+    bool raining = rate > 0.001f && isValidWeatherValue(rate);
     if (raining) {
         display.drawRect(zx + 1, zy + 1, ZONE_RAIN_W - 2, ZONE_RAIN_H - 2, GxEPD_BLACK);
         display.drawRect(zx + 2, zy + 2, ZONE_RAIN_W - 4, ZONE_RAIN_H - 4, GxEPD_BLACK);
@@ -446,7 +466,7 @@ void renderRain(float rate, float daily, float monthly) {
     // Rain rate
     display.setFont(&FreeSansBold12pt7b);
     char rateBuf[16];
-    if (rate > -998) snprintf(rateBuf, sizeof(rateBuf), "%.2f", rate);
+    if (isValidWeatherValue(rate)) snprintf(rateBuf, sizeof(rateBuf), "%.2f", rate);
     else snprintf(rateBuf, sizeof(rateBuf), "--");
     display.setCursor(zx + 16, zy + 60);
     display.print(rateBuf);
@@ -457,14 +477,14 @@ void renderRain(float rate, float daily, float monthly) {
     // Today
     display.setFont(&FreeSans9pt7b);
     char dayBuf[24];
-    if (daily > -998) snprintf(dayBuf, sizeof(dayBuf), "Today  %.2f %s", daily, rainUnit());
+    if (isValidWeatherValue(daily)) snprintf(dayBuf, sizeof(dayBuf), "Today  %.2f %s", daily, rainUnit());
     else snprintf(dayBuf, sizeof(dayBuf), "Today  -- %s", rainUnit());
     display.setCursor(zx + 16, zy + 110);
     display.print(dayBuf);
 
     // Month
     char monBuf[24];
-    if (monthly > -998) snprintf(monBuf, sizeof(monBuf), "Month  %.1f %s", monthly, rainUnit());
+    if (isValidWeatherValue(monthly)) snprintf(monBuf, sizeof(monBuf), "Month  %.1f %s", monthly, rainUnit());
     else snprintf(monBuf, sizeof(monBuf), "Month  -- %s", rainUnit());
     display.setCursor(zx + 16, zy + 140);
     display.print(monBuf);
@@ -499,20 +519,20 @@ void renderErrorHeader(uint8_t hour, uint8_t minute, bool hasTime, const char* e
 
 void renderPlaceholderDashboard(uint8_t hour, uint8_t minute, bool hasTime, const char* errorMsg) {
     WeatherObservation empty = {};
-    empty.temp_outdoor = -999;
-    empty.temp_indoor = -999;
-    empty.feels_like = -999;
-    empty.dewpoint = -999;
-    empty.humidity_outdoor = -999;
-    empty.pressure_rel = -999;
-    empty.wind_speed = -999;
-    empty.wind_gust = -999;
-    empty.wind_dir = -999;
-    empty.rain_rate = -999;
-    empty.rain_daily = -999;
-    empty.rain_monthly = -999;
-    empty.temp_high = -999;
-    empty.temp_low = -999;
+    empty.temp_outdoor = WEATHER_INVALID;
+    empty.temp_indoor = WEATHER_INVALID;
+    empty.feels_like = WEATHER_INVALID;
+    empty.dewpoint = WEATHER_INVALID;
+    empty.humidity_outdoor = WEATHER_INVALID;
+    empty.pressure_rel = WEATHER_INVALID;
+    empty.wind_speed = WEATHER_INVALID;
+    empty.wind_gust = WEATHER_INVALID;
+    empty.wind_dir = WEATHER_INVALID;
+    empty.rain_rate = WEATHER_INVALID;
+    empty.rain_daily = WEATHER_INVALID;
+    empty.rain_monthly = WEATHER_INVALID;
+    empty.temp_high = WEATHER_INVALID;
+    empty.temp_low = WEATHER_INVALID;
     empty.zambretti_forecast[0] = '\0';
 
     PressureHistory emptyHist = {};
@@ -521,9 +541,9 @@ void renderPlaceholderDashboard(uint8_t hour, uint8_t minute, bool hasTime, cons
     renderErrorHeader(hour, minute, hasTime, errorMsg);
     renderAllZoneBorders();
     renderHero(empty);
-    renderWindCompass(-999, -999, -999);
-    renderBarometer(-999, emptyHist, -999);
-    renderRain(-999, -999, -999);
+    renderWindCompass(WEATHER_INVALID, WEATHER_INVALID, WEATHER_INVALID);
+    renderBarometer(WEATHER_INVALID, emptyHist, WEATHER_INVALID);
+    renderRain(WEATHER_INVALID, WEATHER_INVALID, WEATHER_INVALID);
 }
 
 void renderPageDots(uint8_t currentPage, uint8_t numPages, int16_t y) {

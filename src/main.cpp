@@ -12,6 +12,7 @@
 #include "renderer_clock.h"
 #include "units.h"
 #include "power.h"
+#include "weather_values.h"
 
 // --- RTC Memory (survives deep sleep) ---
 RTC_DATA_ATTR uint32_t bootCount = 0;
@@ -22,7 +23,7 @@ RTC_DATA_ATTR uint32_t lastHourlyFetch = 0;
 RTC_DATA_ATTR uint8_t apiFailCount = 0;
 RTC_DATA_ATTR uint8_t wifiBSSID[6] = {0};
 RTC_DATA_ATTR int32_t wifiChannel = 0;
-RTC_DATA_ATTR float lastPrevPressure = -999;
+RTC_DATA_ATTR float lastPrevPressure = WEATHER_INVALID;
 RTC_DATA_ATTR uint32_t lastDataEpoch = 0;
 RTC_DATA_ATTR bool displayBaselineSet = false;
 
@@ -39,8 +40,8 @@ RTC_DATA_ATTR uint32_t lastFullRefresh = 0;
 RTC_DATA_ATTR uint8_t clockWday = 0;
 RTC_DATA_ATTR uint8_t clockMonth = 0;
 RTC_DATA_ATTR uint8_t clockMday = 0;
-RTC_DATA_ATTR float prevTempOutdoorC = -999;
-RTC_DATA_ATTR float prevTempIndoorC = -999;
+RTC_DATA_ATTR float prevTempOutdoorC = WEATHER_INVALID;
+RTC_DATA_ATTR float prevTempIndoorC = WEATHER_INVALID;
 
 static void fetchData();
 static void renderAndRefresh(bool fullRefresh);
@@ -69,7 +70,7 @@ static uint8_t getPressedButton() {
 }
 
 static void computeTrends(const WeatherObservation& newObs) {
-    if (prevTempOutdoorC > -998 && newObs.temp_outdoor > -998) {
+    if (isValidWeatherValue(prevTempOutdoorC) && isValidWeatherValue(newObs.temp_outdoor)) {
         float diff = newObs.temp_outdoor - prevTempOutdoorC;
         if (diff > TREND_THRESHOLD_C) trendOutdoor = 1;
         else if (diff < -TREND_THRESHOLD_C) trendOutdoor = -1;
@@ -78,7 +79,7 @@ static void computeTrends(const WeatherObservation& newObs) {
         trendOutdoor = 0;
     }
 
-    if (prevTempIndoorC > -998 && newObs.temp_indoor > -998) {
+    if (isValidWeatherValue(prevTempIndoorC) && isValidWeatherValue(newObs.temp_indoor)) {
         float diff = newObs.temp_indoor - prevTempIndoorC;
         if (diff > TREND_THRESHOLD_C) trendIndoor = 1;
         else if (diff < -TREND_THRESHOLD_C) trendIndoor = -1;
@@ -178,12 +179,12 @@ static void fetchData() {
                    onUSBPower ? "yes" : "no", lastBatteryRaw);
     WiFi.setSleep(true);
     if (!wifiConnect(wifiBSSID, &wifiChannel)) {
-        apiFailCount++;
+        apiFailCount = incrementApiFailCount(apiFailCount);
         Serial1.printf("WiFi failed (fail count: %d)\n", apiFailCount);
         return;
     }
 
-    MDNS.begin("waffleweather");
+    MDNS.begin(MDNS_HOSTNAME);
 
     uint32_t now = getEpochTime();
     if (now - lastNtpSync > NTP_SYNC_INTERVAL_S || lastNtpSync == 0) {
@@ -203,14 +204,14 @@ static void fetchData() {
                        obs.temp_outdoor, obs.pressure_rel);
 
         String dailyResp;
-        float high = -999, low = -999;
+        float high = WEATHER_INVALID, low = WEATHER_INVALID;
         if (apiGetDaily(dailyResp) && parseDailyHighLow(dailyResp, high, low)) {
             obs.temp_high = high;
             obs.temp_low = low;
             Serial1.printf("Daily: hi=%.1f lo=%.1f\n", high, low);
         } else {
-            obs.temp_high = -999;
-            obs.temp_low = -999;
+            obs.temp_high = WEATHER_INVALID;
+            obs.temp_low = WEATHER_INVALID;
         }
 
         uint32_t now = getEpochTime();
@@ -223,18 +224,15 @@ static void fetchData() {
             }
         }
 
-        lastPrevPressure = hasData ? cachedObs.pressure_rel : -999;
+        lastPrevPressure = previousDisplayPressure(hasData, cachedObs);
 
         computeTrends(obs);
         convertObservation(obs);
         cachedObs = obs;
         hasData = true;
 
-        if (lastPrevPressure > -998) {
-            lastPrevPressure = hpaToInhg(lastPrevPressure);
-        }
     } else {
-        apiFailCount++;
+        apiFailCount = incrementApiFailCount(apiFailCount);
         Serial1.printf("API failed (fail count: %d)\n", apiFailCount);
     }
 

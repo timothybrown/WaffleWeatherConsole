@@ -6,6 +6,7 @@
 #include "layout.h"
 #include "config.h"
 #include "render_helpers.h"
+#include "weather_values.h"
 
 #include <cmath>
 #include <cstdio>
@@ -44,22 +45,8 @@ static void renderClockArea(uint8_t hour, uint8_t minute,
                             uint16_t batteryRaw) {
     display.fillRect(0, CLOCK_AREA_Y, SCREEN_W, CLOCK_AREA_H, GxEPD_WHITE);
 
-    // --- Status icons (top-right, same order as dashboard header) ---
-    int16_t iy = 10;
-    int16_t ix = SCREEN_W - 4;
-
-    ix -= 23;
-    drawPowerIcon(ix, iy - 4, onUSBPower, batteryRaw);
-
-    if (apiFailCount >= 1) {
-        ix -= 20;
-        drawWarningIcon(ix, iy + 2);
-    }
-
-    if (staleData) {
-        ix -= 20;
-        drawStaleIcon(ix, iy + 2);
-    }
+    drawStatusIcons(SCREEN_W - 4, 10, onUSBPower, batteryRaw,
+                    apiFailCount, staleData);
 
     // --- Time display ---
     uint8_t displayHour = hour % 12;
@@ -165,7 +152,7 @@ static void renderInfoStrip(const WeatherObservation& obs,
 
     // Temperature
     char tempBuf[12];
-    if (obs.temp_indoor > -998)
+    if (isValidWeatherValue(obs.temp_indoor))
         snprintf(tempBuf, sizeof(tempBuf), "%.0f", obs.temp_indoor);
     else
         snprintf(tempBuf, sizeof(tempBuf), "--");
@@ -181,7 +168,7 @@ static void renderInfoStrip(const WeatherObservation& obs,
     drawDegree(cx + 4, tempY - (int16_t)(th) + 4, 4);
 
     // Trend arrow to the right of degree circle
-    if (obs.temp_indoor > -998) {
+    if (isValidWeatherValue(obs.temp_indoor)) {
         display.setFont(&Outfit_Medium14pt7b);
         display.setCursor(cx + 14, tempY - 6);
         display.print(trendChar(trendIndoor));
@@ -189,7 +176,7 @@ static void renderInfoStrip(const WeatherObservation& obs,
 
     // Humidity
     char humBuf[12];
-    if (obs.humidity_indoor > -998)
+    if (isValidWeatherValue(obs.humidity_indoor))
         snprintf(humBuf, sizeof(humBuf), "%.0f%%", obs.humidity_indoor);
     else
         snprintf(humBuf, sizeof(humBuf), "--%");
@@ -268,7 +255,7 @@ static void renderInfoStrip(const WeatherObservation& obs,
 
     // Temperature
     char outTempBuf[12];
-    if (obs.temp_outdoor > -998)
+    if (isValidWeatherValue(obs.temp_outdoor))
         snprintf(outTempBuf, sizeof(outTempBuf), "%.0f", obs.temp_outdoor);
     else
         snprintf(outTempBuf, sizeof(outTempBuf), "--");
@@ -282,7 +269,7 @@ static void renderInfoStrip(const WeatherObservation& obs,
     drawDegree(cx + 4, tempY - (int16_t)(th) + 4, 4);
 
     // Trend arrow
-    if (obs.temp_outdoor > -998) {
+    if (isValidWeatherValue(obs.temp_outdoor)) {
         display.setFont(&Outfit_Medium14pt7b);
         display.setCursor(cx + 14, tempY - 6);
         display.print(trendChar(trendOutdoor));
@@ -290,7 +277,7 @@ static void renderInfoStrip(const WeatherObservation& obs,
 
     // Humidity
     char outHumBuf[12];
-    if (obs.humidity_outdoor > -998)
+    if (isValidWeatherValue(obs.humidity_outdoor))
         snprintf(outHumBuf, sizeof(outHumBuf), "%.0f%%", obs.humidity_outdoor);
     else
         snprintf(outHumBuf, sizeof(outHumBuf), "--%");
@@ -300,11 +287,11 @@ static void renderInfoStrip(const WeatherObservation& obs,
     // High/Low line
     char hiLoBuf[24];
     char hiBuf[8], loBuf[8];
-    if (obs.temp_high > -998)
+    if (isValidWeatherValue(obs.temp_high))
         snprintf(hiBuf, sizeof(hiBuf), "%.0f", obs.temp_high);
     else
         snprintf(hiBuf, sizeof(hiBuf), "--");
-    if (obs.temp_low > -998)
+    if (isValidWeatherValue(obs.temp_low))
         snprintf(loBuf, sizeof(loBuf), "%.0f", obs.temp_low);
     else
         snprintf(loBuf, sizeof(loBuf), "--");
@@ -333,4 +320,3 @@ void renderClockPage(uint8_t hour, uint8_t minute,
                     currentPage, numPages, batteryRaw);
     renderInfoStrip(obs, trendIndoor, trendOutdoor);
 }
-
