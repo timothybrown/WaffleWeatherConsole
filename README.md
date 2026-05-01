@@ -22,7 +22,7 @@ Connects over WiFi to a WaffleWeather backend (running on a Raspberry Pi or simi
 |       N          | BAROMETER         | RAIN          |
 |    NW   NE       |  .. . .           |  0.00 in/h    |
 |   W  8.5  E      |    .. ... .       |  Today 0.52   |
-|    SW   SE       |  1019.2 hPa ^     |  Month 2.1    |
+|    SW   SE       |  1019.2 hPa ▲     |  Month 2.1    |
 |       S          |                   |               |
 |   Gust 12.3      |                   |               |
 +------------------+--------------------+---------------+
@@ -98,7 +98,7 @@ pio device monitor
 
 ## Running Tests
 
-Unit tests for pure logic (conversions, JSON parsing, icon selection, time formatting) run natively on the host machine:
+Unit tests for pure logic (conversions, JSON parsing, icon selection, time formatting, render-symbol layout) run natively on the host machine:
 
 ```bash
 pio test -e native
@@ -122,16 +122,20 @@ WaffleWeatherConsole/
     weather_values.cpp/h      # Missing-value, fail-count, and retry policy helpers
     units.cpp/h               # Metric/imperial conversions
     display.cpp/h             # GxEPD2 init with HSPI + selectSPI
-    renderer.cpp/h            # All zone renderers (header, hero, compass, chart, rain)
+    renderer.cpp/h            # Dashboard zone renderers (header, hero, compass, chart, rain)
+    renderer_clock.cpp/h      # Clock page renderer
+    render_helpers.cpp/h      # Shared GFX drawing helpers
+    render_symbols.cpp/h      # Pure trend-symbol selection and geometry helpers
     icons.cpp/h               # Procedural weather icon drawing + Zambretti mapping
     time_utils.cpp/h          # NTP sync, clock increment, time formatting
   test/
-    test_api_time/            # Station-day UTC range tests (2)
+    test_api_time/            # Station-day UTC range tests (4)
     test_native/              # Time utility tests (7)
     test_json_parser/         # JSON parsing tests (11)
     test_units/               # Unit conversion tests (6)
     test_icons/               # Icon selection tests (11)
     test_weather_values/      # Missing-value and policy tests (4)
+    test_render_symbols/      # Trend-symbol layout tests (5)
   docs/
     superpowers/
       specs/                  # Design specification

@@ -24,16 +24,6 @@
 #include "fonts/OutfitRegular11pt7b.h"
 
 // ---------------------------------------------------------------------------
-// Trend arrow character
-// ---------------------------------------------------------------------------
-
-static const char* trendChar(int8_t trend) {
-    if (trend > 0) return "^";
-    if (trend < 0) return "v";
-    return ">";
-}
-
-// ---------------------------------------------------------------------------
 // Clock area (top half)
 // ---------------------------------------------------------------------------
 
@@ -120,6 +110,108 @@ static void renderClockArea(uint8_t hour, uint8_t minute,
     renderPageDots(currentPage, numPages, CLOCK_AREA_H - 12);
 }
 
+static int16_t drawClockTempUnit(int16_t degreeX, int16_t baselineY,
+                                 int16_t* unitCenterY) {
+    const char* unit = tempUnit();
+    int16_t unitX = degreeX + 10;
+    int16_t ux1, uy1;
+    uint16_t unitW, unitH;
+
+    display.setFont(&Outfit_Medium14pt7b);
+    display.getTextBounds(unit, unitX, baselineY, &ux1, &uy1, &unitW, &unitH);
+    display.setCursor(unitX, baselineY);
+    display.print(unit);
+
+    if (unitCenterY) {
+        *unitCenterY = (int16_t)(uy1 + unitH / 2);
+    }
+    return display.getCursorX();
+}
+
+static void drawClockTrendSymbol(int16_t afterUnitX, int16_t centerY, int8_t trend) {
+    drawRenderSymbol(trendSymbolForTrend(trend),
+                     (int16_t)(afterUnitX + 10),
+                     centerY,
+                     5);
+}
+
+static uint16_t textAdvanceX(const char* text, const GFXfont* font) {
+    if (!text || !font) return 0;
+
+    uint16_t advance = 0;
+    while (*text) {
+        unsigned char c = (unsigned char)*text++;
+        if (c >= font->first && c <= font->last) {
+            const GFXglyph* glyph = font->glyph + (c - font->first);
+            advance += glyph->xAdvance;
+        }
+    }
+    return advance;
+}
+
+static void drawClockHighLowRow(const char* hiBuf, const char* loBuf,
+                                int16_t x, int16_t y, int16_t w) {
+    const uint8_t symbolHalfSize = 4;
+    const uint8_t symbolWidth = symbolHalfSize * 2 + 1;
+    const uint8_t symbolTextGap = 6;
+    const uint8_t degreeRadius = 2;
+    const uint8_t textDegreeGap = 1;
+    const uint8_t degreeWidth = degreeRadius * 2 + 1;
+    const uint8_t degreeUnitGap = 2;
+    const uint8_t degreeBaselineOffset = 11;
+    const uint8_t itemGap = 18;
+    const GFXfont* rowFont = &Outfit_Regular11pt7b;
+    const char* unit = tempUnit();
+
+    int16_t hiX1, hiY1;
+    uint16_t hiW, hiH;
+    display.getTextBounds(hiBuf, 0, 0, &hiX1, &hiY1, &hiW, &hiH);
+
+    uint16_t hiAdvance = textAdvanceX(hiBuf, rowFont);
+    uint16_t loAdvance = textAdvanceX(loBuf, rowFont);
+    uint16_t unitAdvance = textAdvanceX(unit, rowFont);
+
+    int16_t rowW = highLowTemperatureRowWidth(hiAdvance, loAdvance, unitAdvance,
+                                              symbolWidth,
+                                              symbolTextGap, textDegreeGap,
+                                              degreeWidth, degreeUnitGap,
+                                              itemGap);
+    int16_t rowX = (int16_t)(x + (w - rowW) / 2);
+    int16_t symbolY = (int16_t)(y + hiY1 + hiH / 2);
+
+    int16_t highSymbolX = (int16_t)(rowX + symbolHalfSize);
+    int16_t highTextX = (int16_t)(rowX + symbolWidth + symbolTextGap);
+    int16_t highItemW = (int16_t)(symbolWidth + symbolTextGap + hiAdvance +
+                                  textDegreeGap + degreeWidth + degreeUnitGap +
+                                  unitAdvance);
+    int16_t lowSymbolX = (int16_t)(rowX + highItemW + itemGap + symbolHalfSize);
+    int16_t lowTextX = (int16_t)(rowX + highItemW + itemGap +
+                                 symbolWidth + symbolTextGap);
+    int16_t degreeY = (int16_t)(y - degreeBaselineOffset);
+
+    drawRenderSymbol(RENDER_SYMBOL_UP, highSymbolX, symbolY, symbolHalfSize);
+    display.setCursor(highTextX, y);
+    display.print(hiBuf);
+    int16_t highEndX = display.getCursorX();
+    int16_t highDegreeX = (int16_t)(highEndX + textDegreeGap + degreeRadius);
+    int16_t highUnitX = (int16_t)(highEndX + textDegreeGap + degreeWidth +
+                                  degreeUnitGap);
+    drawDegree(highDegreeX, degreeY, degreeRadius);
+    display.setCursor(highUnitX, y);
+    display.print(unit);
+
+    drawRenderSymbol(RENDER_SYMBOL_DOWN, lowSymbolX, symbolY, symbolHalfSize);
+    display.setCursor(lowTextX, y);
+    display.print(loBuf);
+    int16_t lowEndX = display.getCursorX();
+    int16_t lowDegreeX = (int16_t)(lowEndX + textDegreeGap + degreeRadius);
+    int16_t lowUnitX = (int16_t)(lowEndX + textDegreeGap + degreeWidth +
+                                 degreeUnitGap);
+    drawDegree(lowDegreeX, degreeY, degreeRadius);
+    display.setCursor(lowUnitX, y);
+    display.print(unit);
+}
+
 // ---------------------------------------------------------------------------
 // Info strip (bottom half)
 // ---------------------------------------------------------------------------
@@ -165,13 +257,13 @@ static void renderInfoStrip(const WeatherObservation& obs,
     display.setCursor(tempX, tempY);
     display.print(tempBuf);
     int16_t cx = display.getCursorX();
-    drawDegree(cx + 4, tempY - (int16_t)(th) + 4, 4);
+    int16_t degreeX = cx + 4;
+    int16_t unitCenterY;
+    drawDegree(degreeX, tempY - (int16_t)(th) + 4, 4);
+    int16_t afterUnitX = drawClockTempUnit(degreeX, tempY - 6, &unitCenterY);
 
-    // Trend arrow to the right of degree circle
     if (isValidWeatherValue(obs.temp_indoor)) {
-        display.setFont(&Outfit_Medium14pt7b);
-        display.setCursor(cx + 14, tempY - 6);
-        display.print(trendChar(trendIndoor));
+        drawClockTrendSymbol(afterUnitX, unitCenterY, trendIndoor);
     }
 
     // Humidity
@@ -266,13 +358,12 @@ static void renderInfoStrip(const WeatherObservation& obs,
     display.setCursor(outTempX, tempY);
     display.print(outTempBuf);
     cx = display.getCursorX();
-    drawDegree(cx + 4, tempY - (int16_t)(th) + 4, 4);
+    degreeX = cx + 4;
+    drawDegree(degreeX, tempY - (int16_t)(th) + 4, 4);
+    afterUnitX = drawClockTempUnit(degreeX, tempY - 6, &unitCenterY);
 
-    // Trend arrow
     if (isValidWeatherValue(obs.temp_outdoor)) {
-        display.setFont(&Outfit_Medium14pt7b);
-        display.setCursor(cx + 14, tempY - 6);
-        display.print(trendChar(trendOutdoor));
+        drawClockTrendSymbol(afterUnitX, unitCenterY, trendOutdoor);
     }
 
     // Humidity
@@ -285,7 +376,6 @@ static void renderInfoStrip(const WeatherObservation& obs,
     drawCenteredText(outHumBuf, CLOCK_COL3_X, humY, col3W);
 
     // High/Low line
-    char hiLoBuf[24];
     char hiBuf[8], loBuf[8];
     if (isValidWeatherValue(obs.temp_high))
         snprintf(hiBuf, sizeof(hiBuf), "%.0f", obs.temp_high);
@@ -297,10 +387,7 @@ static void renderInfoStrip(const WeatherObservation& obs,
         snprintf(loBuf, sizeof(loBuf), "--");
 
     display.setFont(&Outfit_Regular11pt7b);
-
-    // Draw up-arrow + high, down-arrow + low, centered
-    snprintf(hiLoBuf, sizeof(hiLoBuf), "^%s  v%s", hiBuf, loBuf);
-    drawCenteredText(hiLoBuf, CLOCK_COL3_X, extraY, col3W);
+    drawClockHighLowRow(hiBuf, loBuf, CLOCK_COL3_X, extraY, col3W);
 }
 
 // ---------------------------------------------------------------------------

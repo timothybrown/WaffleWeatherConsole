@@ -424,7 +424,7 @@ void renderBarometer(float currentPressure, const PressureHistory& history, floa
         }
     }
 
-    // Current value + trend arrow below chart
+    // Current value + trend symbol below chart
     display.setFont(&FreeSansBold12pt7b);
     char valBuf[24];
     if (isValidWeatherValue(currentPressure)) {
@@ -432,17 +432,20 @@ void renderBarometer(float currentPressure, const PressureHistory& history, floa
     } else {
         snprintf(valBuf, sizeof(valBuf), "-- %s", pressureUnit());
     }
-    display.setCursor(zx + 20, zy + ZONE_BARO_H - 30);
+    int16_t valX = zx + 20;
+    int16_t valY = zy + ZONE_BARO_H - 30;
+    int16_t valX1, valY1;
+    uint16_t valW, valH;
+    display.getTextBounds(valBuf, valX, valY, &valX1, &valY1, &valW, &valH);
+    display.setCursor(valX, valY);
     display.print(valBuf);
 
-    // Trend arrow
     if (isValidWeatherValue(prevPressure) && isValidWeatherValue(currentPressure)) {
         float diff = currentPressure - prevPressure;
-        const char* arrow;
-        if (diff > 0.03f) arrow = " ^";
-        else if (diff < -0.03f) arrow = " v";
-        else arrow = " >";
-        display.print(arrow);
+        drawRenderSymbol(trendSymbolForDelta(diff, 0.03f),
+                         (int16_t)(valX1 + valW + 14),
+                         (int16_t)(valY1 + valH / 2),
+                         5);
     }
 }
 
