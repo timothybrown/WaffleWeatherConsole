@@ -9,7 +9,8 @@
 
 // --- API ---
 #define API_BASE_URL    "http://waffleweather.local"
-#define MDNS_HOSTNAME   "waffleweather"        // Bonjour/mDNS hostname of the WaffleWeather Pi (no .local)
+#define API_HOSTNAME    "waffleweather"        // mDNS hostname of the WaffleWeather Pi (no .local)
+#define MDNS_HOSTNAME   "waffle-console"       // Our own mDNS hostname; must differ from API_HOSTNAME
 #define API_FALLBACK_IP "192.168.1.XXX"
 // #define API_KEY      "your-key-here"        // Uncomment if backend requires auth
 #define API_TIMEOUT_MS  5000

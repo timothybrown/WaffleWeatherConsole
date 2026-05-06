@@ -4,8 +4,8 @@
 #include <HTTPClient.h>
 #include <ESPmDNS.h>
 
-#ifndef MDNS_HOSTNAME
-#define MDNS_HOSTNAME "waffleweather"
+#ifndef API_HOSTNAME
+#define API_HOSTNAME "waffleweather"
 #endif
 
 static String cachedBaseUrl;
@@ -15,7 +15,7 @@ static const String& resolveBaseUrl() {
 
     cachedBaseUrl = API_BASE_URL;
     if (cachedBaseUrl.indexOf(".local") > 0) {
-        IPAddress ip = MDNS.queryHost(MDNS_HOSTNAME);
+        IPAddress ip = MDNS.queryHost(API_HOSTNAME);
         if (ip != IPAddress(0, 0, 0, 0)) {
             cachedBaseUrl = "http://" + ip.toString();
         } else {

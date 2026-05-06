@@ -12,6 +12,7 @@ bool wifiConnect(uint8_t* bssid, int32_t* channel) {
     uint8_t attempts = wifiAttemptLimit(WIFI_ATTEMPTS);
     for (uint8_t attempt = 1; attempt <= attempts; attempt++) {
         WiFi.mode(WIFI_STA);
+        WiFi.setHostname(MDNS_HOSTNAME);
 
         bool useCached = (attempt == 1 && hasCached && *channel > 0);
         if (useCached) {
