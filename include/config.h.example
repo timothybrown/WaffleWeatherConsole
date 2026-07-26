@@ -61,5 +61,8 @@
 // The backend exposes the station's IANA timezone, but ESP32 time functions use POSIX TZ rules.
 #define NTP_SERVER "pool.ntp.org"
 #define TZ_INFO "EST5EDT,M3.2.0,M11.1.0" // POSIX TZ: Eastern w/ automatic DST
+#define NTP_SYNC_TIMEOUT_MS         5000   // per-attempt wait for an SNTP response
+#define NTP_SYNC_ATTEMPTS           3
+#define VALID_EPOCH_THRESHOLD       1000000000  // clock is set if epoch exceeds this
 
 #endif

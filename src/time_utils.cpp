@@ -5,6 +5,13 @@
 #ifndef NATIVE_TEST
 #include <WiFi.h>
 #include <time.h>
+#include <esp_sntp.h>
+
+static volatile bool sntpResponded = false;
+
+static void onSntpSync(struct timeval*) {
+    sntpResponded = true;
+}
 #endif
 
 void tzInit() {
@@ -16,16 +23,47 @@ void tzInit() {
 
 bool ntpSync() {
 #ifndef NATIVE_TEST
-    configTzTime(TZ_INFO, NTP_SERVER);
+    // getLocalTime() reports success as soon as the RTC holds a plausible year,
+    // so it cannot tell us whether the server actually answered. Waiting on it
+    // returns instantly on every boot after the first, leaving the SNTP request
+    // to race deep sleep — a race it loses, so the RTC free-runs (~50 ppm fast)
+    // and never gets corrected. Wait for the sync callback instead.
+    sntp_set_sync_mode(SNTP_SYNC_MODE_IMMED);
+    sntp_set_time_sync_notification_cb(onSntpSync);
+
     struct tm timeinfo;
-    for (int attempt = 0; attempt < 3; attempt++) {
-        if (getLocalTime(&timeinfo, 3000)) {
-            Serial1.printf("NTP: synced to %02d:%02d:%02d\n",
-                          timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec);
+
+    for (int attempt = 0; attempt < NTP_SYNC_ATTEMPTS; attempt++) {
+        sntpResponded = false;
+        uint32_t before = getEpochTime();
+        uint32_t start = millis();
+        configTzTime(TZ_INFO, NTP_SERVER);
+
+        while (!sntpResponded && millis() - start < NTP_SYNC_TIMEOUT_MS) {
+            delay(20);
+        }
+
+        uint32_t waited = millis() - start;
+        if (sntpResponded) {
+            getLocalTime(&timeinfo, 100);
+            // A cold boot starts at the epoch, so drift is only meaningful
+            // when the clock was already running. Discount the time spent
+            // waiting for the response, which elapsed for real.
+            if (before > VALID_EPOCH_THRESHOLD) {
+                int32_t drift = (int32_t)(getEpochTime() - before) - (int32_t)(waited / 1000);
+                Serial1.printf("NTP: synced to %02d:%02d:%02d in %lums (drift %+lds)\n",
+                               timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec,
+                               (unsigned long)waited, (long)drift);
+            } else {
+                Serial1.printf("NTP: initial sync to %02d:%02d:%02d in %lums\n",
+                               timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec,
+                               (unsigned long)waited);
+            }
             return true;
         }
     }
-    Serial1.println("NTP: sync failed after 3 attempts");
+
+    Serial1.printf("NTP: no server response after %d attempts\n", NTP_SYNC_ATTEMPTS);
     return false;
 #else
     return false;
