@@ -95,7 +95,7 @@ static void computeTrends(const WeatherObservation& newObs) {
 static bool isDataWake() {
     if (isButtonWake()) return true;
     uint32_t now = getEpochTime();
-    if (now < 1000000000) return true;
+    if (now < VALID_EPOCH_THRESHOLD) return true;
     return (now - lastDataEpoch) >= DATA_WAKE_INTERVAL_S;
 }
 
@@ -215,7 +215,7 @@ static void fetchData() {
         }
 
         uint32_t now = getEpochTime();
-        bool hasValidTime = now > 1000000000;
+        bool hasValidTime = now > VALID_EPOCH_THRESHOLD;
         if (hasValidTime && (now - lastHourlyFetch > HOURLY_FETCH_INTERVAL_S || lastHourlyFetch == 0 || !hasData)) {
             String hourlyResp;
             if (apiGetHourly(hourlyResp, 12) && parseHourlyAggregates(hourlyResp, cachedHistory)) {
@@ -275,7 +275,7 @@ void setup() {
         Serial1.println("Timer: data wake");
         needsFetch = true;
         uint32_t now = getEpochTime();
-        if (now > 1000000000 && lastFullRefresh > 0 &&
+        if (now > VALID_EPOCH_THRESHOLD && lastFullRefresh > 0 &&
             (now - lastFullRefresh) >= FULL_REFRESH_INTERVAL_S) {
             fullRefresh = true;
         }
